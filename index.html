@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Koneistamo QC - Konseptidemo</title>
- 
+    <title>Koneistamo QC - Laadunvalvonta</title>
     <style>
         :root {
             --bg-dark: #0f172a;
@@ -36,6 +35,28 @@
         .view.active { display: block; }
         .card { background: var(--bg-card); padding: 1.5rem; border-radius: 10px; border: 1px solid #334155; margin-bottom: 1.5rem; }
         h2 { margin-top: 0; font-size: 1.2rem; border-bottom: 1px solid #334155; padding-bottom: 0.6rem; }
+        
+        /* Aloitusruudun keskitys */
+        .hero-box { max-width: 600px; margin: 3rem auto; text-align: center; padding: 2.5rem 2rem; }
+        .hero-input {
+            width: 100%; padding: 16px; font-size: 1.3rem; text-align: center;
+            border-radius: 8px; border: 2px solid var(--accent); background: #0f172a;
+            color: white; margin: 1rem 0; font-weight: bold;
+        }
+        .quick-chips { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 1.5rem; }
+        .chip {
+            background: var(--bg-input); color: var(--text-muted); border: 1px solid #475569;
+            padding: 5px 12px; border-radius: 20px; cursor: pointer; font-size: 0.85rem;
+        }
+        .chip:hover { color: white; border-color: var(--accent); }
+        .match-item {
+            background: #0f172a; border: 1px solid #475569; border-left: 4px solid var(--accent);
+            padding: 1rem; border-radius: 8px; margin-top: 10px; text-align: left;
+            cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+        }
+        .match-item:hover { background: #1e293b; border-color: var(--accent); }
+
+        /* Mittausnäkymä */
         .grid-2 { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; }
         @media (max-width: 800px) { .grid-2 { grid-template-columns: 1fr; } }
         label { display: block; margin-bottom: 0.3rem; color: var(--text-muted); font-size: 0.9rem; }
@@ -43,10 +64,14 @@
             width: 100%; padding: 11px; border-radius: 6px; border: 1px solid #475569;
             background: var(--bg-input); color: white; font-size: 1rem; margin-bottom: 1rem;
         }
-        .erp-box {
-            background: #0f172a; padding: 1rem; border-radius: 8px; border-left: 4px solid var(--accent);
-            margin-bottom: 1rem; font-size: 0.95rem;
+        .erp-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+            background: #0f172a; padding: 1rem; border-radius: 8px;
+            border-left: 4px solid var(--accent); margin-bottom: 1.2rem;
         }
+        .erp-field span { display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; }
+        .erp-field strong { font-size: 1.05rem; color: white; }
+
         .measure-row {
             background: #0f172a; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;
             border-left: 5px solid var(--text-muted);
@@ -65,34 +90,50 @@
         .pill-err { background: rgba(239,68,68,0.2); color: var(--err); padding: 3px 8px; border-radius: 4px; font-weight: bold; }
     </style>
 </head>
-  <body>
+<body>
 
 <header>
-    <div class="logo">⚙️ Koneistamo QC <span class="badge">Supabase Live-Demo</span></div>
+    <div class="logo">⚙️ Koneistamo QC <span class="badge">ERP-Haku Demo</span></div>
     <div class="nav-tabs">
-        <button class="tab-btn active" onclick="switchTab('entry', this)">📱 Kirjaa tarkastus</button>
+        <button class="tab-btn active" onclick="switchTab('start', this)">📱 Uusi tarkastus</button>
         <button class="tab-btn" onclick="switchTab('search', this)">🔍 Hae tietokannasta</button>
     </div>
 </header>
 
 <div class="container">
 
-    <div id="view-entry" class="view active">
+    <!-- VAIHE 1: ALOITUSHAKU (TYÖNUMERO / KONE / KAPPALENUMERO) -->
+    <div id="view-start" class="view active">
+        <div class="card hero-box">
+            <h2 style="border:none; font-size:1.5rem; margin-bottom:0.2rem;">Aloita laatutarkastus</h2>
+            <p style="color:var(--text-muted); margin-top:0;">Syötä tai skannaa työnumero, kone tai kappalenumero</p>
+            
+            <input type="text" id="start-query" class="hero-input" placeholder="Esim. TM12345, K1 tai LAIPPA-DN100" 
+                   onkeyup="if(event.key==='Enter') searchWorkOrder()">
+            
+            <div class="quick-chips">
+                <span style="font-size:0.8rem; color:var(--text-muted); align-self:center;">Kokeile:</span>
+                <button class="chip" onclick="quickSearch('TM12345')">TM12345</button>
+                <button class="chip" onclick="quickSearch('K14')">K14</button>
+                <button class="chip" onclick="quickSearch('LAIPPA-DN100')">LAIPPA-DN100</button>
+            </div>
+
+            <button class="btn btn-primary" style="width:100%; padding:14px; font-size:1.1rem;" onclick="searchWorkOrder()">🔍 HAE TYÖ TIETOKANNASTA</button>
+
+            <div id="start-results" style="margin-top:1.5rem;"></div>
+        </div>
+    </div>
+
+    <!-- VAIHE 2: MITTAUSNÄKYMÄ (KUN TYÖ ON VALITTU) -->
+    <div id="view-measure" class="view">
+        <button class="btn" style="background:#334155; color:white; margin-bottom:1rem;" onclick="backToStart()">⬅ Vaihda työnumero / kone</button>
+        
         <div class="grid-2">
             <div class="card">
-                <h2>1. Hae työnumero (ERP-data)</h2>
-                <label>Syötä tai valitse työnumero</label>
-                <div style="display:flex; gap:8px; margin-bottom:1rem;">
-                    <input type="text" id="wo-input" value="TYO-8492" placeholder="Esim. TYO-8492" style="margin-bottom:0;">
-                    <button class="btn btn-primary" onclick="fetchWorkOrder()">Hae</button>
-                </div>
-                <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:1rem;">
-                    Testityönumerot kannassa: <b>TYO-8492</b> ja <b>TYO-8501</b>
-                </div>
+                <h2>1. Haetut ERP-tiedot</h2>
+                <div id="erp-details" class="erp-grid"></div>
 
-                <div id="erp-details" class="erp-box">Odottaa Supabase-yhteyttä...</div>
-
-                <label>Kone (65 konetta)</label>
+                <label>Kone (vahvista tai vaihda)</label>
                 <select id="machine-select"></select>
 
                 <label>Koneistaja (50 henkilöä)</label>
@@ -121,11 +162,13 @@
             </div>
         </div>
     </div>
-      <div id="view-search" class="view">
+
+    <!-- VAIHE 3: TIETOKANTAHAKU (HISTORIA) -->
+    <div id="view-search" class="view">
         <div class="card">
             <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
             <div class="search-bar">
-                <input type="text" id="search-query" placeholder="Hae esim. LAIPPA-DN100, TYO-8492 tai K-05..." onkeyup="if(event.key==='Enter') searchDatabase()">
+                <input type="text" id="search-query" placeholder="Hae esim. LAIPPA-DN100, TM12345 tai K1..." onkeyup="if(event.key==='Enter') searchDatabase()">
                 <button class="btn btn-primary" onclick="searchDatabase()">Hae tiedot</button>
                 <button class="btn" style="background:#334155; color:white;" onclick="document.getElementById('search-query').value=''; searchDatabase();">Näytä kaikki</button>
             </div>
