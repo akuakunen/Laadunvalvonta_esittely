@@ -536,7 +536,7 @@
                     const dt = new Date(row.created_at).toLocaleString('fi-FI');
                     histHtml += `
                         <tr style="${!row.is_passed || row.needs_sorting ? 'background:#fef2f2;' : ''}">
-                            <td>${dt}<br><span style="font-size:0.74rem; color:#475569;">${row.inspection_type}</span></td>
+                            <td>${dt}</td>
                             <td><strong style="font-family:Consolas,monospace;">${row.work_order_id}</strong> &bull; <strong style="font-family:Consolas,monospace;">${row.machine_id}</strong><br><span style="font-size:0.74rem; color:#475569;">${row.operator_name}</span></td>
                     `;
 
