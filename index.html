@@ -435,19 +435,21 @@
         const num = parseFloat(input.value);
         input.className = (num >= min && num <= max) ? 'm-input valid' : 'm-input invalid';
     }
-    async function loadWorkOrderHistory(mode) {
+       async function loadWorkOrderHistory(mode) {
         if (!currentWorkOrder) return;
         currentHistoryMode = mode;
         const tbody = document.getElementById('sheet-body');
         const tag = document.getElementById('history-title-tag');
 
-        document.getElementById('btn-hist-wo').style.background = mode === 'wo' ? 'var(--accent)' : '#334155';
-        document.getElementById('btn-hist-prod').style.background = mode === 'prod' ? 'var(--accent)' : '#334155';
+        document.getElementById('btn-hist-wo').style.background = mode === 'wo' ? '#1e293b' : '#ffffff';
+        document.getElementById('btn-hist-wo').style.color = mode === 'wo' ? '#ffffff' : '#0f172a';
+        document.getElementById('btn-hist-prod').style.background = mode === 'prod' ? '#1e293b' : '#ffffff';
+        document.getElementById('btn-hist-prod').style.color = mode === 'prod' ? '#ffffff' : '#0f172a';
 
         let entryRowHtml = `
             <tr class="entry-row">
-                <td><strong style="color:var(--accent);">+ UUSI MITTAUS</strong><br><span style="font-size:0.75rem; color:var(--text-muted);">Nyt</span></td>
-                <td><b>${currentWorkOrder.work_order_id}</b><br><span style="font-size:0.8rem; color:var(--text-muted);">Valitse ylhäältä</span></td>
+                <td><strong style="color:#0f172a;">+ UUSI MITTAUS</strong><br><span style="font-size:0.72rem; color:#475569;">Nyt</span></td>
+                <td><strong style="font-family:Consolas,monospace;">${currentWorkOrder.work_order_id}</strong><br><span style="font-size:0.72rem; color:#475569;">Valitse ylhäältä</span></td>
         `;
         currentSpecs.forEach((s, idx) => {
             const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
@@ -460,12 +462,12 @@
             `;
         });
         entryRowHtml += `
-                <td><input type="text" id="notes-input" class="note-input" placeholder="Kirjoita huomio / ongelma..."></td>
-                <td><button class="btn btn-save" id="save-btn" onclick="saveInspection()">💾 TALLENNA</button></td>
+                <td><input type="text" id="notes-input" class="note-input" placeholder="Kirjoita huomio / poikkeaman syy..."></td>
+                <td><button class="btn btn-save" id="save-btn" onclick="saveInspection()">TALLENNA</button></td>
             </tr>
         `;
 
-        tbody.innerHTML = entryRowHtml + `<tr><td colspan="${currentSpecs.length + 4}" style="color:var(--text-muted);">Ladataan historiatietoja...</td></tr>`;
+        tbody.innerHTML = entryRowHtml + `<tr><td colspan="${currentSpecs.length + 4}" style="color:#475569;">Ladataan historiatietoja...</td></tr>`;
 
         try {
             let path = 'inspections?select=*&order=created_at.desc&limit=50';
@@ -481,28 +483,28 @@
             let histHtml = '';
 
             if (!rows || rows.length === 0) {
-                histHtml = `<tr><td colspan="${currentSpecs.length + 4}" style="color:var(--text-muted);">Ei vielä aiempia kirjauksia.</td></tr>`;
+                histHtml = `<tr><td colspan="${currentSpecs.length + 4}" style="color:#475569;">Ei vielä aiempia kirjauksia.</td></tr>`;
             } else {
                 rows.forEach(row => {
                     const dt = new Date(row.created_at).toLocaleString('fi-FI');
                     histHtml += `
-                        <tr style="${!row.is_passed ? 'background:rgba(239,68,68,0.08);' : ''}">
-                            <td>${dt}<br><span style="font-size:0.8rem; color:var(--text-muted);">${row.inspection_type}</span></td>
-                            <td><b>${row.work_order_id}</b> &bull; <b>${row.machine_id}</b><br><span style="font-size:0.8rem; color:var(--text-muted);">${row.operator_name}</span></td>
+                        <tr style="${!row.is_passed ? 'background:#fef2f2;' : ''}">
+                            <td>${dt}<br><span style="font-size:0.74rem; color:#475569;">${row.inspection_type}</span></td>
+                            <td><strong style="font-family:Consolas,monospace;">${row.work_order_id}</strong> &bull; <strong style="font-family:Consolas,monospace;">${row.machine_id}</strong><br><span style="font-size:0.74rem; color:#475569;">${row.operator_name}</span></td>
                     `;
 
                     currentSpecs.forEach(spec => {
                         const found = row.measurements.find(m => m.name === spec.measure_name);
                         if (found) {
-                            histHtml += `<td style="font-weight:bold; color:${found.ok ? '#10b981' : '#ef4444'};">${found.value} <span style="font-weight:normal; font-size:0.8rem;">${found.unit}</span></td>`;
+                            histHtml += `<td style="font-family:Consolas,monospace; font-weight:700; color:${found.ok ? '#15803d' : '#b91c1c'};">${found.value} <span style="font-weight:normal; font-size:0.74rem; color:#475569;">${found.unit}</span></td>`;
                         } else {
-                            histHtml += `<td style="color:var(--text-muted);">-</td>`;
+                            histHtml += `<td style="color:#64748b;">-</td>`;
                         }
                     });
 
                     const noteHtml = row.notes
-                        ? `<span style="background:rgba(245,158,11,0.15); color:#fbbf24; padding:3px 7px; border-radius:4px; display:inline-block;">⚠️ ${row.notes}</span>`
-                        : '<span style="color:var(--text-muted);">-</span>';
+                        ? `<span style="background:#fef3c7; color:#78350f; border:1px solid #fde68a; padding:2px 6px; border-radius:2px; display:inline-block; font-weight:500;">${row.notes}</span>`
+                        : '<span style="color:#94a3b8;">-</span>';
 
                     histHtml += `
                             <td>${noteHtml}</td>
@@ -511,6 +513,13 @@
                     `;
                 });
             }
+
+            tbody.innerHTML = entryRowHtml + histHtml;
+        } catch (err) {
+            tbody.innerHTML = entryRowHtml + `<tr><td colspan="${currentSpecs.length + 4}" style="color:#b91c1c;">Virhe: ${err.message}</td></tr>`;
+        }
+    }
+
 
             tbody.innerHTML = entryRowHtml + histHtml;
         } catch (err) {
