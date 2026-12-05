@@ -664,7 +664,88 @@
         if (tab === 'search') searchDatabase();
         if (tab === 'report') loadManagerReport();
     }
+ async function loadManagerReport() {
+        const tbody = document.getElementById('report-body');
+        const onlyAlerts = document.getElementById('only-alerts-chk').checked;
+        tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">Lasketaan raporttia ERP- ja mittauskannasta...</td></tr>';
 
+        try {
+            const [orders, shiftLogs, inspections] = await Promise.all([
+                sbFetch('work_orders?select=*'),
+                sbFetch('erp_shift_logs?select=*'),
+                sbFetch('inspections?select=*')
+            ]);
+
+            const reportRows = [];
+
+            orders.forEach(wo => {
+                const logs = (shiftLogs || []).filter(l => l.work_order_id === wo.work_order_id);
+                if (logs.length === 0) return;
+
+                const goodQty = logs.reduce((sum, l) => sum + Number(l.qty_good || 0), 0);
+                const scrapQty = logs.reduce((sum, l) => sum + Number(l.qty_scrap || 0), 0);
+                const totalProduced = goodQty + scrapQty;
+
+                const interval = Number(wo.check_interval_pcs || 20);
+                const requiredChecks = Math.max(1, Math.ceil(totalProduced / interval));
+
+                const woChecks = (inspections || []).filter(i => i.work_order_id === wo.work_order_id);
+                const actualChecks = woChecks.length;
+                const failedChecks = woChecks.filter(i => !i.is_passed).length;
+
+                let alerts = [];
+                if (actualChecks === 0) {
+                    alerts.push('EI YHTÄÄN MITTAUSTA');
+                } else if (actualChecks < requiredChecks) {
+                    alerts.push(`OTANTAVAJE (${actualChecks}/${requiredChecks} mitattu, väli 1/${interval} kpl)`);
+                }
+                if (failedChecks > 0) {
+                    alerts.push(`${failedChecks} TOLERANSSIYLITYS(TÄ)`);
+                }
+                if (scrapQty > 0 && (scrapQty / totalProduced) > 0.04) {
+                    alerts.push(`KORKEA HYLKY (${((scrapQty / totalProduced) * 100).toFixed(1)} %)`);
+                }
+
+                const hasAlert = alerts.length > 0;
+                if (onlyAlerts && !hasAlert) return;
+
+                reportRows.push({
+                    wo, goodQty, scrapQty, totalProduced, actualChecks, requiredChecks, alerts, hasAlert
+                });
+            });
+
+            reportRows.sort((a, b) => (a.wo.machine_id || 'Z').localeCompare(b.wo.machine_id || 'Z', 'fi', { numeric: true }));
+
+            if (reportRows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">Ei näytettäviä rivejä valitulla suodatuksella.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            reportRows.forEach(r => {
+                const statusHtml = r.hasAlert
+                    ? r.alerts.map(a => `<span class="pill-err" style="margin-right:4px;">${a}</span>`).join('')
+                    : `<span class="pill-ok">HALLINNASSA (Otanta ja mitat OK)</span>`;
+
+                const checkColor = r.actualChecks < r.requiredChecks ? '#b91c1c' : '#15803d';
+
+                tbody.innerHTML += `
+                    <tr style="${r.hasAlert ? 'background:#fef2f2;' : ''}">
+                        <td style="font-family:Consolas,monospace; font-weight:700;">${r.wo.machine_id || '-'}</td>
+                        <td style="font-family:Consolas,monospace; font-weight:700;">${r.wo.work_order_id}</td>
+                        <td><strong>${r.wo.product_code}</strong> – ${r.wo.product_name}</td>
+                        <td style="text-align:right; font-family:Consolas,monospace;">${r.goodQty} kpl</td>
+                        <td style="text-align:right; font-family:Consolas,monospace; color:${r.scrapQty > 0 ? '#b91c1c' : '#475569'}; font-weight:${r.scrapQty > 0 ? '700' : '400'};">${r.scrapQty} kpl</td>
+                        <td style="text-align:right; font-family:Consolas,monospace; font-weight:700;">${r.totalProduced} kpl</td>
+                        <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:${checkColor};">${r.actualChecks} / ${r.requiredChecks} kpl</td>
+                        <td>${statusHtml}</td>
+                    </tr>
+                `;
+            });
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe raportin laskennassa: ${err.message}</td></tr>`;
+        }
+    }
 </script>
 </body>
 </html>
