@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Koneistamo QC - Konseptidemo</title>
-    <script src="https://jsdelivr.net"></script>
+ 
     <style>
         :root {
             --bg-dark: #0f172a;
@@ -158,18 +158,27 @@
     // ==========================================
     // 1. ASETUKSET: LISÄÄ OMAT SUPABASE-AVAIMET
     // ==========================================
-    const SUPABASE_URL = 'https://ihmldjbkbyneplzxwydo.supabase.co/rest/v1/';
+    const SUPABASE_URL = 'https://ihmldjbkbyneplzxwydo.supabase.co/';
     const SUPABASE_ANON_KEY = 'sb_publishable_6h3nCLYqNPa9OqAGm85QFw_-buGBfqz';
     
-    let db = null;
-    if (SUPABASE_URL !== 'OMA_SUPABASE_URL') {
-        db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    async function sbFetch(path, options = {}) {
+        const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
+            ...options,
+            headers: {
+                'apikey': SUPABASE_ANON_KEY,
+                'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+                'Content-Type': 'application/json',
+                ...(options.headers || {})
+            }
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
     }
 
     let currentWorkOrder = null;
     let currentSpecs = [];
 
-    // Alustetaan 65 konetta valikkoon
     const mSelect = document.getElementById('machine-select');
     for (let i = 1; i <= 65; i++) {
         let id = 'K-' + String(i).padStart(2, '0');
@@ -186,57 +195,50 @@
         btn.classList.add('active');
         if (tab === 'search') searchDatabase();
     }
+
     async function fetchWorkOrder() {
         const erpBox = document.getElementById('erp-details');
-        if (!db) {
-            erpBox.innerHTML = '<span style="color:#f59e0b">⚠️ Lisää ensin Supabasen URL ja ANON_KEY koodiin!</span>';
-            return;
-        }
-
         const woId = document.getElementById('wo-input').value.trim().toUpperCase();
         const specsDiv = document.getElementById('specs-container');
         
         erpBox.innerHTML = 'Haetaan ERP-tietoja...';
         specsDiv.innerHTML = '';
 
-        const { data: wo, error } = await db
-            .from('work_orders')
-            .select('*')
-            .eq('work_order_id', woId)
-            .single();
+        try {
+            const rows = await sbFetch('work_orders?work_order_id=eq.' + encodeURIComponent(woId) + '&select=*');
+            const wo = rows && rows[0];
 
-        if (error || !wo) {
-            erpBox.innerHTML = `<span style="color:var(--err)">Työnumeroa <b>${woId}</b> ei löytynyt! Tarkista yhteys tai työnumero.</span>`;
-            currentWorkOrder = null;
-            return;
-        }
+            if (!wo) {
+                erpBox.innerHTML = `<span style="color:var(--err)">Työnumeroa <b>${woId}</b> ei löytynyt!</span>`;
+                currentWorkOrder = null;
+                return;
+            }
 
-        currentWorkOrder = wo;
-        erpBox.innerHTML = `
-            <div><b>Tuote:</b> ${wo.product_code} – ${wo.product_name}</div>
-            <div><b>Asiakas:</b> ${wo.customer_name || '-'} | <b>Eräkoko:</b> ${wo.batch_size} kpl</div>
-        `;
-
-        const { data: specs } = await db
-            .from('product_specs')
-            .select('*')
-            .eq('product_code', wo.product_code);
-
-        currentSpecs = specs || [];
-        currentSpecs.forEach((s, idx) => {
-            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
-            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
-            specsDiv.innerHTML += `
-                <div class="measure-row" id="mrow-${idx}">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                        <strong>${s.measure_name}</strong>
-                        <span style="color:var(--text-muted); font-size:0.85rem;">Nimellis: ${s.nominal_value} (${min} ... ${max} ${s.unit})</span>
-                    </div>
-                    <input type="number" step="0.001" id="mval-${idx}" placeholder="Syötä mitta (${s.unit})" 
-                           oninput="checkTol(${idx}, ${min}, ${max}, this.value)" style="margin-bottom:0;">
-                </div>
+            currentWorkOrder = wo;
+            erpBox.innerHTML = `
+                <div><b>Tuote:</b> ${wo.product_code} – ${wo.product_name}</div>
+                <div><b>Asiakas:</b> ${wo.customer_name || '-'} | <b>Eräkoko:</b> ${wo.batch_size} kpl</div>
             `;
-        });
+
+            const specs = await sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*');
+            currentSpecs = specs || [];
+            currentSpecs.forEach((s, idx) => {
+                const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+                const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+                specsDiv.innerHTML += `
+                    <div class="measure-row" id="mrow-${idx}">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                            <strong>${s.measure_name}</strong>
+                            <span style="color:var(--text-muted); font-size:0.85rem;">Nimellis: ${s.nominal_value} (${min} ... ${max} ${s.unit})</span>
+                        </div>
+                        <input type="number" step="0.001" id="mval-${idx}" placeholder="Syötä mitta (${s.unit})" 
+                               oninput="checkTol(${idx}, ${min}, ${max}, this.value)" style="margin-bottom:0;">
+                    </div>
+                `;
+            });
+        } catch (err) {
+            erpBox.innerHTML = `<span style="color:var(--err)">Yhteysvirhe: ${err.message}</span>`;
+        }
     }
 
     function checkTol(idx, min, max, val) {
@@ -247,7 +249,6 @@
     }
 
     async function saveInspection() {
-        if (!db) { alert('Lisää ensin Supabasen avaimet koodiin!'); return; }
         if (!currentWorkOrder) { alert('Hae ensin kelvollinen työnumero!'); return; }
 
         let allValid = true;
@@ -271,87 +272,78 @@
         btn.disabled = true;
         btn.textContent = 'Tallennetaan...';
 
-        const { error } = await db.from('inspections').insert([{
-            work_order_id: currentWorkOrder.work_order_id,
-            product_code: currentWorkOrder.product_code,
-            machine_id: document.getElementById('machine-select').value,
-            operator_name: document.getElementById('operator-select').value,
-            inspection_type: document.getElementById('type-select').value,
-            is_passed: allValid,
-            measurements: measuredData,
-            notes: document.getElementById('notes-input').value || null
-        }]);
+        try {
+            await sbFetch('inspections', {
+                method: 'POST',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify({
+                    work_order_id: currentWorkOrder.work_order_id,
+                    product_code: currentWorkOrder.product_code,
+                    machine_id: document.getElementById('machine-select').value,
+                    operator_name: document.getElementById('operator-select').value,
+                    inspection_type: document.getElementById('type-select').value,
+                    is_passed: allValid,
+                    measurements: measuredData,
+                    notes: document.getElementById('notes-input').value || null
+                })
+            });
 
-        btn.disabled = false;
-        btn.textContent = '💾 TALLENNA TIETOKANTAAN';
-
-        if (error) {
-            alert('Virhe tallennuksessa: ' + error.message);
-        } else {
             alert(allValid ? '✅ Tallennettu tietokantaan!' : '⚠️ Poikkeama tallennettu tietokantaan!');
             document.getElementById('notes-input').value = '';
             fetchWorkOrder();
+        } catch (err) {
+            alert('Virhe tallennuksessa: ' + err.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '💾 TALLENNA TIETOKANTAAN';
         }
     }
-      async function searchDatabase() {
-        const tbody = document.getElementById('results-body');
-        if (!db) {
-            tbody.innerHTML = '<tr><td colspan="8">Lisää ensin Supabasen avaimet koodiin!</td></tr>';
-            return;
-        }
 
+    async function searchDatabase() {
+        const tbody = document.getElementById('results-body');
         const q = document.getElementById('search-query').value.trim();
         tbody.innerHTML = '<tr><td colspan="8">Haetaan tietokannasta...</td></tr>';
 
-        let query = db
-            .from('inspections')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .limit(50);
+        try {
+            let path = 'inspections?select=*&order=created_at.desc&limit=50';
+            if (q) {
+                const filter = `(work_order_id.ilike.*${q}*,product_code.ilike.*${q}*,machine_id.ilike.*${q}*)`;
+                path += '&or=' + encodeURIComponent(filter);
+            }
 
-        if (q) {
-            query = query.or(`work_order_id.ilike.%${q}%,product_code.ilike.%${q}%,machine_id.ilike.%${q}%`);
+            const data = await sbFetch(path);
+
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8">Ei hakutuloksia.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            data.forEach(row => {
+                const dt = new Date(row.created_at).toLocaleString('fi-FI');
+                const measuresStr = row.measurements.map(m =>
+                    `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
+                ).join('<br>');
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${dt}</td>
+                        <td><b>${row.work_order_id}</b></td>
+                        <td>${row.product_code}</td>
+                        <td>${row.machine_id}</td>
+                        <td>${row.operator_name}</td>
+                        <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                        <td>${measuresStr}</td>
+                        <td>${row.notes || '-'}</td>
+                    </tr>
+                `;
+            });
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${err.message}</td></tr>`;
         }
-
-        const { data, error } = await query;
-
-        if (error) {
-            tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${error.message}</td></tr>`;
-            return;
-        }
-
-        if (!data || data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8">Ei hakutuloksia.</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = '';
-        data.forEach(row => {
-            const dt = new Date(row.created_at).toLocaleString('fi-FI');
-            const measuresStr = row.measurements.map(m =>
-                `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
-            ).join('<br>');
-
-            tbody.innerHTML += `
-                <tr>
-                    <td>${dt}</td>
-                    <td><b>${row.work_order_id}</b></td>
-                    <td>${row.product_code}</td>
-                    <td>${row.machine_id}</td>
-                    <td>${row.operator_name}</td>
-                    <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
-                    <td>${measuresStr}</td>
-                    <td>${row.notes || '-'}</td>
-                </tr>
-            `;
-        });
     }
 
     fetchWorkOrder();
 </script>
 </body>
 </html>
-
-
-
-
