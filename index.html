@@ -356,23 +356,23 @@
     function renderActiveOrders(list) {
         const tbody = document.getElementById('active-jobs-list');
         if (!list || list.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia töitä.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia työmääräimiä.</td></tr>';
             return;
         }
         tbody.innerHTML = '';
         list.forEach(wo => {
             const tr = document.createElement('tr');
-            tr.style.transition = 'background 0.15s';
-            tr.onmouseenter = () => tr.style.background = 'rgba(59, 130, 246, 0.15)';
+            tr.style.cursor = 'pointer';
+            tr.onmouseenter = () => tr.style.background = '#f1f5f9';
             tr.onmouseleave = () => tr.style.background = '';
             tr.innerHTML = `
-                <td><span style="background:var(--accent); color:white; font-weight:bold; padding:3px 9px; border-radius:4px; font-size:0.85rem; display:inline-block; min-width:45px; text-align:center;">${wo.machine_id || '-'}</span></td>
-                <td><strong>${wo.work_order_id}</strong></td>
-                <td style="color:#93c5fd; font-weight:600;">${wo.product_code}</td>
+                <td><span style="background:#f1f5f9; color:#0f172a; border:1px solid #94a3b8; font-family:Consolas,monospace; font-weight:700; padding:1px 6px; border-radius:2px; display:inline-block; min-width:38px; text-align:center;">${wo.machine_id || '-'}</span></td>
+                <td style="font-family:Consolas,monospace; font-weight:700;">${wo.work_order_id}</td>
+                <td style="font-family:Consolas,monospace; font-weight:600; color:#1e293b;">${wo.product_code}</td>
                 <td>${wo.product_name}</td>
                 <td style="color:var(--text-muted);">${wo.customer_name || '-'}</td>
-                <td>${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
-                <td style="text-align:right; color:var(--ok); font-weight:bold;">Avaa ➔</td>
+                <td style="font-family:Consolas,monospace;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
+                <td style="text-align:right; font-weight:600; color:#0f172a;">Avaa &raquo;</td>
             `;
             tr.onclick = () => openWorkOrder(wo);
             tbody.appendChild(tr);
