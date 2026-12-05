@@ -108,7 +108,10 @@
 <body>
 
 <header>
-    <div class="logo">⚙️ Koneistamo QC <span class="badge">ERP-Haku Demo</span></div>
+    <div style="display:flex; align-items:center; gap:12px;">
+        <span id="header-machine-badge" style="display:none; background:#1e293b; color:#ffffff; font-family:Consolas,monospace; font-size:1.25rem; font-weight:800; padding:3px 10px; border-radius:2px; letter-spacing:0.5px;"></span>
+        <div class="logo">⚙️ Koneistamo QC <span class="badge">ERP-Haku Demo</span></div>
+    </div>
     <div class="nav-tabs">
         <button class="tab-btn active" onclick="switchTab('start', this)">Työjono & Mittaus</button>
         <button class="tab-btn" onclick="switchTab('search', this)">Mittahistoria (SQL)</button>
@@ -336,6 +339,9 @@
         document.getElementById('view-start').classList.add('active');
         document.getElementById('start-filter').value = '';
         loadActiveWorkOrders();
+        document.getElementById('header-machine-badge').style.display = 'none';
+document.title = 'Koneistamo QC - Laadunvalvonta';
+
     }
 
     async function loadActiveWorkOrders() {
@@ -480,6 +486,11 @@
 
     async function openWorkOrder(wo) {
         currentWorkOrder = wo;
+        const mBadge = document.getElementById('header-machine-badge');
+mBadge.textContent = wo.machine_id || '-';
+mBadge.style.display = 'inline-block';
+document.title = `${wo.machine_id || 'QC'} | ${wo.work_order_id} – Koneistamo QC`;
+
         currentHistoryMode = 'wo';
         document.getElementById('view-start').classList.remove('active');
         document.getElementById('view-measure').classList.add('active');
