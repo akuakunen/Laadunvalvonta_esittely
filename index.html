@@ -553,9 +553,10 @@
                         }
                     });
 
-                    const noteHtml = row.notes
-                        ? `<span style="background:#fef3c7; color:#78350f; border:1px solid #fde68a; padding:2px 6px; border-radius:2px; display:inline-block; font-weight:500;">${row.notes}</span>`
+                                       const noteHtml = row.notes
+                        ? `<span style="color:#b45309; font-weight:600;">${row.notes}</span>`
                         : '<span style="color:#94a3b8;">-</span>';
+
 
                     const sortHtml = row.needs_sorting
                         ? `<span class="pill-err">EROTTELU: ${row.sorting_qty || '?'} kpl</span>`
