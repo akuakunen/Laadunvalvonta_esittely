@@ -1,1 +1,357 @@
-html
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Koneistamo QC - Konseptidemo</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --bg-card: #1e293b;
+            --bg-input: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #3b82f6;
+            --ok: #10b981;
+            --err: #ef4444;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { margin: 0; background: var(--bg-dark); color: var(--text-main); }
+        header {
+            background: var(--bg-card); padding: 1rem 2rem;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #334155; flex-wrap: wrap; gap: 10px;
+        }
+        .logo { font-size: 1.3rem; font-weight: bold; }
+        .badge { background: #8b5cf6; font-size: 0.75rem; padding: 3px 8px; border-radius: 4px; margin-left: 8px; }
+        .nav-tabs { display: flex; gap: 8px; }
+        .tab-btn {
+            background: var(--bg-input); color: white; border: none;
+            padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600;
+        }
+        .tab-btn.active { background: var(--accent); }
+        .container { max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+        .view { display: none; }
+        .view.active { display: block; }
+        .card { background: var(--bg-card); padding: 1.5rem; border-radius: 10px; border: 1px solid #334155; margin-bottom: 1.5rem; }
+        h2 { margin-top: 0; font-size: 1.2rem; border-bottom: 1px solid #334155; padding-bottom: 0.6rem; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; }
+        @media (max-width: 800px) { .grid-2 { grid-template-columns: 1fr; } }
+        label { display: block; margin-bottom: 0.3rem; color: var(--text-muted); font-size: 0.9rem; }
+        input, select {
+            width: 100%; padding: 11px; border-radius: 6px; border: 1px solid #475569;
+            background: var(--bg-input); color: white; font-size: 1rem; margin-bottom: 1rem;
+        }
+        .erp-box {
+            background: #0f172a; padding: 1rem; border-radius: 8px; border-left: 4px solid var(--accent);
+            margin-bottom: 1rem; font-size: 0.95rem;
+        }
+        .measure-row {
+            background: #0f172a; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;
+            border-left: 5px solid var(--text-muted);
+        }
+        .measure-row.valid { border-left-color: var(--ok); }
+        .measure-row.invalid { border-left-color: var(--err); }
+        .btn { padding: 12px 20px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 1rem; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-save { background: var(--ok); color: #000; width: 100%; font-size: 1.1rem; padding: 15px; }
+        .search-bar { display: flex; gap: 10px; flex-wrap: wrap; }
+        .search-bar input { flex: 1; min-width: 200px; margin-bottom: 0; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #334155; }
+        th { color: var(--text-muted); }
+        .pill-ok { background: rgba(16,185,129,0.2); color: var(--ok); padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+        .pill-err { background: rgba(239,68,68,0.2); color: var(--err); padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+    </style>
+</head>
+  <body>
+
+<header>
+    <div class="logo">⚙️ Koneistamo QC <span class="badge">Supabase Live-Demo</span></div>
+    <div class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab('entry', this)">📱 Kirjaa tarkastus</button>
+        <button class="tab-btn" onclick="switchTab('search', this)">🔍 Hae tietokannasta</button>
+    </div>
+</header>
+
+<div class="container">
+
+    <div id="view-entry" class="view active">
+        <div class="grid-2">
+            <div class="card">
+                <h2>1. Hae työnumero (ERP-data)</h2>
+                <label>Syötä tai valitse työnumero</label>
+                <div style="display:flex; gap:8px; margin-bottom:1rem;">
+                    <input type="text" id="wo-input" value="TYO-8492" placeholder="Esim. TYO-8492" style="margin-bottom:0;">
+                    <button class="btn btn-primary" onclick="fetchWorkOrder()">Hae</button>
+                </div>
+                <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:1rem;">
+                    Testityönumerot kannassa: <b>TYO-8492</b> ja <b>TYO-8501</b>
+                </div>
+
+                <div id="erp-details" class="erp-box">Odottaa Supabase-yhteyttä...</div>
+
+                <label>Kone (65 konetta)</label>
+                <select id="machine-select"></select>
+
+                <label>Koneistaja (50 henkilöä)</label>
+                <select id="operator-select">
+                    <option>Matti Meikäläinen (#104)</option>
+                    <option>Teppo Testaaja (#112)</option>
+                    <option>Liisa Laatu (#118)</option>
+                </select>
+
+                <label>Tarkastustyyppi</label>
+                <select id="type-select">
+                    <option>Ensikappale</option>
+                    <option>Sarjatarkastus</option>
+                    <option>Lopputarkastus</option>
+                </select>
+            </div>
+
+            <div class="card">
+                <h2>2. Mittapöytäkirja</h2>
+                <div id="specs-container"></div>
+
+                <label>Huomiot / Poikkeaman syy</label>
+                <input type="text" id="notes-input" placeholder="Valinnainen lisätieto...">
+
+                <button class="btn btn-save" id="save-btn" onclick="saveInspection()">💾 TALLENNA TIETOKANTAAN</button>
+            </div>
+        </div>
+    </div>
+      <div id="view-search" class="view">
+        <div class="card">
+            <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
+            <div class="search-bar">
+                <input type="text" id="search-query" placeholder="Hae esim. LAIPPA-DN100, TYO-8492 tai K-05..." onkeyup="if(event.key==='Enter') searchDatabase()">
+                <button class="btn btn-primary" onclick="searchDatabase()">Hae tiedot</button>
+                <button class="btn" style="background:#334155; color:white;" onclick="document.getElementById('search-query').value=''; searchDatabase();">Näytä kaikki</button>
+            </div>
+
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Päivämäärä & Aika</th>
+                            <th>Työnumero</th>
+                            <th>Tuote</th>
+                            <th>Kone</th>
+                            <th>Tekijä</th>
+                            <th>Tulos</th>
+                            <th>Mitatut arvot</th>
+                            <th>Huomiot</th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-body">
+                        <tr><td colspan="8">Ladataan tietoja...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ==========================================
+    // 1. ASETUKSET: LISÄÄ OMAT SUPABASE-AVAIMET
+    // ==========================================
+    const SUPABASE_URL = 'OMA_SUPABASE_URL';
+    const SUPABASE_ANON_KEY = 'OMA_SUPABASE_ANON_KEY';
+    
+    let db = null;
+    if (SUPABASE_URL !== 'OMA_SUPABASE_URL') {
+        db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+
+    let currentWorkOrder = null;
+    let currentSpecs = [];
+
+    // Alustetaan 65 konetta valikkoon
+    const mSelect = document.getElementById('machine-select');
+    for (let i = 1; i <= 65; i++) {
+        let id = 'K-' + String(i).padStart(2, '0');
+        let opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = `${id} (Koneistamo)`;
+        mSelect.appendChild(opt);
+    }
+
+    function switchTab(tab, btn) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('view-' + tab).classList.add('active');
+        btn.classList.add('active');
+        if (tab === 'search') searchDatabase();
+    }
+    async function fetchWorkOrder() {
+        const erpBox = document.getElementById('erp-details');
+        if (!db) {
+            erpBox.innerHTML = '<span style="color:#f59e0b">⚠️ Lisää ensin Supabasen URL ja ANON_KEY koodiin!</span>';
+            return;
+        }
+
+        const woId = document.getElementById('wo-input').value.trim().toUpperCase();
+        const specsDiv = document.getElementById('specs-container');
+        
+        erpBox.innerHTML = 'Haetaan ERP-tietoja...';
+        specsDiv.innerHTML = '';
+
+        const { data: wo, error } = await db
+            .from('work_orders')
+            .select('*')
+            .eq('work_order_id', woId)
+            .single();
+
+        if (error || !wo) {
+            erpBox.innerHTML = `<span style="color:var(--err)">Työnumeroa <b>${woId}</b> ei löytynyt! Tarkista yhteys tai työnumero.</span>`;
+            currentWorkOrder = null;
+            return;
+        }
+
+        currentWorkOrder = wo;
+        erpBox.innerHTML = `
+            <div><b>Tuote:</b> ${wo.product_code} – ${wo.product_name}</div>
+            <div><b>Asiakas:</b> ${wo.customer_name || '-'} | <b>Eräkoko:</b> ${wo.batch_size} kpl</div>
+        `;
+
+        const { data: specs } = await db
+            .from('product_specs')
+            .select('*')
+            .eq('product_code', wo.product_code);
+
+        currentSpecs = specs || [];
+        currentSpecs.forEach((s, idx) => {
+            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+            specsDiv.innerHTML += `
+                <div class="measure-row" id="mrow-${idx}">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                        <strong>${s.measure_name}</strong>
+                        <span style="color:var(--text-muted); font-size:0.85rem;">Nimellis: ${s.nominal_value} (${min} ... ${max} ${s.unit})</span>
+                    </div>
+                    <input type="number" step="0.001" id="mval-${idx}" placeholder="Syötä mitta (${s.unit})" 
+                           oninput="checkTol(${idx}, ${min}, ${max}, this.value)" style="margin-bottom:0;">
+                </div>
+            `;
+        });
+    }
+
+    function checkTol(idx, min, max, val) {
+        const row = document.getElementById(`mrow-${idx}`);
+        if (val === '') { row.className = 'measure-row'; return; }
+        const num = parseFloat(val);
+        row.className = (num >= min && num <= max) ? 'measure-row valid' : 'measure-row invalid';
+    }
+
+    async function saveInspection() {
+        if (!db) { alert('Lisää ensin Supabasen avaimet koodiin!'); return; }
+        if (!currentWorkOrder) { alert('Hae ensin kelvollinen työnumero!'); return; }
+
+        let allValid = true;
+        let measuredData = [];
+
+        for (let i = 0; i < currentSpecs.length; i++) {
+            const valStr = document.getElementById(`mval-${i}`).value;
+            if (!valStr) { alert('Täytä kaikki mittakentät!'); return; }
+
+            const val = parseFloat(valStr);
+            const s = currentSpecs[i];
+            const min = Number(s.nominal_value) + Number(s.tol_minus);
+            const max = Number(s.nominal_value) + Number(s.tol_plus);
+            const ok = (val >= min && val <= max);
+            if (!ok) allValid = false;
+
+            measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
+        }
+
+        const btn = document.getElementById('save-btn');
+        btn.disabled = true;
+        btn.textContent = 'Tallennetaan...';
+
+        const { error } = await db.from('inspections').insert([{
+            work_order_id: currentWorkOrder.work_order_id,
+            product_code: currentWorkOrder.product_code,
+            machine_id: document.getElementById('machine-select').value,
+            operator_name: document.getElementById('operator-select').value,
+            inspection_type: document.getElementById('type-select').value,
+            is_passed: allValid,
+            measurements: measuredData,
+            notes: document.getElementById('notes-input').value || null
+        }]);
+
+        btn.disabled = false;
+        btn.textContent = '💾 TALLENNA TIETOKANTAAN';
+
+        if (error) {
+            alert('Virhe tallennuksessa: ' + error.message);
+        } else {
+            alert(allValid ? '✅ Tallennettu tietokantaan!' : '⚠️ Poikkeama tallennettu tietokantaan!');
+            document.getElementById('notes-input').value = '';
+            fetchWorkOrder();
+        }
+    }
+      async function searchDatabase() {
+        const tbody = document.getElementById('results-body');
+        if (!db) {
+            tbody.innerHTML = '<tr><td colspan="8">Lisää ensin Supabasen avaimet koodiin!</td></tr>';
+            return;
+        }
+
+        const q = document.getElementById('search-query').value.trim();
+        tbody.innerHTML = '<tr><td colspan="8">Haetaan tietokannasta...</td></tr>';
+
+        let query = db
+            .from('inspections')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(50);
+
+        if (q) {
+            query = query.or(`work_order_id.ilike.%${q}%,product_code.ilike.%${q}%,machine_id.ilike.%${q}%`);
+        }
+
+        const { data, error } = await query;
+
+        if (error) {
+            tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${error.message}</td></tr>`;
+            return;
+        }
+
+        if (!data || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8">Ei hakutuloksia.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = '';
+        data.forEach(row => {
+            const dt = new Date(row.created_at).toLocaleString('fi-FI');
+            const measuresStr = row.measurements.map(m =>
+                `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
+            ).join('<br>');
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>${dt}</td>
+                    <td><b>${row.work_order_id}</b></td>
+                    <td>${row.product_code}</td>
+                    <td>${row.machine_id}</td>
+                    <td>${row.operator_name}</td>
+                    <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                    <td>${measuresStr}</td>
+                    <td>${row.notes || '-'}</td>
+                </tr>
+            `;
+        });
+    }
+
+    fetchWorkOrder();
+</script>
+</body>
+</html>
+
+
+
+
