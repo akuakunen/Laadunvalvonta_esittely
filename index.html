@@ -107,20 +107,21 @@
 
 <div class="container" style="max-width: 1350px;">
 
-    <!-- VAIHE 1: ALOITUSHAKU -->
+    <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET -->
     <div id="view-start" class="view active">
-        <div class="card hero-box">
-            <h2 style="border:none; font-size:1.5rem; margin-bottom:0.2rem;">Aloita laatutarkastus</h2>
-            <p style="color:var(--text-muted); margin-top:0;">Syötä tai skannaa työnumero, kone tai kappalenumero</p>
-            <input type="text" id="start-query" class="hero-input" placeholder="Esim. TM12345, K1 tai LAIPPA-DN100" onkeyup="if(event.key==='Enter') searchWorkOrder()">
-            <div class="quick-chips">
-                <span style="font-size:0.8rem; color:var(--text-muted); align-self:center;">Kokeile:</span>
-                <button class="chip" onclick="quickSearch('TM12345')">TM12345</button>
-                <button class="chip" onclick="quickSearch('K14')">K14</button>
-                <button class="chip" onclick="quickSearch('LAIPPA-DN100')">LAIPPA-DN100</button>
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #334155; padding-bottom:0.8rem; margin-bottom:1rem;">
+                <div>
+                    <h2 style="border:none; margin:0; padding:0; font-size:1.3rem;">🏭 Ajossa olevat työmääräimet (<span id="active-count">0</span> kpl)</h2>
+                    <span style="color:var(--text-muted); font-size:0.85rem;">Järjestetty koneen mukaan – klikkaa työtä avataksesi mittapöytäkirjan</span>
+                </div>
+                <input type="text" id="start-filter" placeholder="Suodata: K1, TM12345, Laippa..." 
+                       oninput="filterActiveList()" style="width:280px; margin:0; padding:10px 14px;">
             </div>
-            <button class="btn btn-primary" style="width:100%; padding:14px; font-size:1.1rem;" onclick="searchWorkOrder()">🔍 HAE TYÖ TIETOKANNASTA</button>
-            <div id="start-results" style="margin-top:1.5rem;"></div>
+
+            <div id="active-jobs-list" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:12px;">
+                <div style="color:var(--text-muted);">Ladataan ajossa olevia töitä ERPistä...</div>
+            </div>
         </div>
     </div>
 
@@ -252,44 +253,75 @@
     }
 
     async function searchWorkOrder() {
-        const q = document.getElementById('start-query').value.trim().toUpperCase();
-        const resDiv = document.getElementById('start-results');
-        if (!q) { resDiv.innerHTML = '<span style="color:#f59e0b">Syötä työnumero, kone tai kappalenumero!</span>'; return; }
+           let allActiveOrders = [];
 
-        resDiv.innerHTML = 'Haetaan tietokannasta (ERP)...';
+    function backToStart() {
+        document.getElementById('view-measure').classList.remove('active');
+        document.getElementById('view-start').classList.add('active');
+        document.getElementById('start-filter').value = '';
+        loadActiveWorkOrders();
+    }
 
+    async function loadActiveWorkOrders() {
+        const listDiv = document.getElementById('active-jobs-list');
         try {
-            const filter = `(work_order_id.ilike.*${q}*,machine_id.ilike.${q},product_code.ilike.*${q}*,product_name.ilike.*${q}*)`;
-            const rows = await sbFetch('work_orders?select=*&or=' + encodeURIComponent(filter));
-
-            if (!rows || rows.length === 0) {
-                resDiv.innerHTML = `<div style="color:var(--err); padding:1rem;">Haulla <b>"${q}"</b> ei löytynyt avoimia töitä ERPistä.</div>`;
-                return;
-            }
-
-            if (rows.length === 1) {
-                openWorkOrder(rows[0]);
-                return;
-            }
-
-            resDiv.innerHTML = `<div style="color:var(--text-muted); margin-bottom:8px;">Löytyi ${rows.length} työtä – valitse oikea:</div>`;
-            rows.forEach((wo) => {
-                const div = document.createElement('div');
-                div.className = 'match-item';
-                div.innerHTML = `
-                    <div>
-                        <strong style="font-size:1.1rem; color:var(--accent);">${wo.work_order_id}</strong> &bull; Kone: <b>${wo.machine_id || '-'}</b><br>
-                        <span style="font-size:0.9rem;">${wo.product_code} – ${wo.product_name}</span>
-                    </div>
-                    <span style="color:var(--ok); font-weight:bold;">Valitse ➔</span>
-                `;
-                div.onclick = () => openWorkOrder(wo);
-                resDiv.appendChild(div);
+            const rows = await sbFetch('work_orders?status=eq.ACTIVE&select=*');
+            allActiveOrders = (rows || []).sort((a, b) => {
+                const numA = parseInt((a.machine_id || 'K999').replace(/\D/g, '')) || 999;
+                const numB = parseInt((b.machine_id || 'K999').replace(/\D/g, '')) || 999;
+                return numA - numB;
             });
+            document.getElementById('active-count').textContent = allActiveOrders.length;
+            renderActiveOrders(allActiveOrders);
         } catch (err) {
-            resDiv.innerHTML = `<span style="color:var(--err)">Virhe: ${err.message}</span>`;
+            listDiv.innerHTML = `<div style="color:var(--err)">Virhe ladattaessa töitä: ${err.message}</div>`;
         }
     }
+
+    function filterActiveList() {
+        const q = document.getElementById('start-filter').value.trim().toUpperCase();
+        if (!q) {
+            renderActiveOrders(allActiveOrders);
+            return;
+        }
+        const filtered = allActiveOrders.filter(wo =>
+            (wo.machine_id && wo.machine_id.toUpperCase().includes(q)) ||
+            (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
+            (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
+            (wo.product_name && wo.product_name.toUpperCase().includes(q))
+        );
+        renderActiveOrders(filtered);
+    }
+
+    function renderActiveOrders(list) {
+        const listDiv = document.getElementById('active-jobs-list');
+        if (!list || list.length === 0) {
+            listDiv.innerHTML = '<div style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia töitä.</div>';
+            return;
+        }
+        listDiv.innerHTML = '';
+        list.forEach(wo => {
+            const card = document.createElement('div');
+            card.className = 'match-item';
+            card.style.margin = '0';
+            card.style.flexDirection = 'column';
+            card.style.alignItems = 'flex-start';
+            card.style.gap = '6px';
+            card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+                    <span style="background:var(--accent); color:white; font-weight:bold; padding:3px 10px; border-radius:4px; font-size:0.95rem;">${wo.machine_id || '-'}</span>
+                    <strong style="color:var(--text-main); font-size:1rem;">${wo.work_order_id}</strong>
+                </div>
+                <div style="font-weight:bold; color:#e2e8f0; margin-top:2px;">${wo.product_code}</div>
+                <div style="font-size:0.85rem; color:var(--text-muted);">${wo.product_name} (${wo.batch_size || '-'} kpl)</div>
+            `;
+            card.onclick = () => openWorkOrder(wo);
+            listDiv.appendChild(card);
+        });
+    }
+
+    loadActiveWorkOrders();
+
     
         let currentHistoryMode = 'wo';
 
