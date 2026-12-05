@@ -198,7 +198,9 @@
                 <button class="btn btn-primary" onclick="document.getElementById('setup-file-input').click()">Skannaa / Liitä asetustarkastus</button>
             </div>
         </div>
-
+  <!-- ILMAINEN REKLAMAATIOHUOMAUTUS ERP-KANNASTA (NÄKYY VAIN JOS REKLAMAATIOITA) -->
+        <div id="claim-alert-bar" style="display:none; background:#fef3c7; border:1px solid #f59e0b; border-left:4px solid #d97706; color:#78350f; padding:0.45rem 0.8rem; border-radius:2px; margin-bottom:0.6rem; font-size:0.8rem;">
+        </div>
         <div class="card" style="padding: 1rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem;">
                 <h2 style="border:none; margin:0; padding:0; font-size:1.1rem;">📋 Mittapöytäkirja & Tarkastusketju (<span id="history-title-tag"></span>)</h2>
@@ -207,7 +209,11 @@
                     <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
                 </div>
             </div>
-
+<div style="display:flex; gap:6px; align-items:center;">
+                    <button class="btn" style="background:#f1f5f9; font-weight:700;" onclick="viewInspectionGuide()">Tarkastusohjekuva</button>
+                    <button class="btn" id="btn-hist-wo" style="background:var(--accent); color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
+                    <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
+                </div>
             <div style="overflow-x:auto;">
                 <table class="sheet-table">
                     <thead id="sheet-head"></thead>
@@ -479,7 +485,31 @@
             alert(`Asetustarkastuksen liite (Demo):\n\nTiedosto: ${info.fileName}\nTarkastaja: ${info.operator}\nAika: ${info.time}\n\n(Tuotantoversiossa avaa skannatun piirustuksen/PDF:n palvelimelta.)`);
         }
     }
+  async function updateClaimBar() {
+        const bar = document.getElementById('claim-alert-bar');
+        if (!currentWorkOrder) { bar.style.display = 'none'; return; }
 
+        try {
+            const claims = await sbFetch('erp_claims?product_code=eq.' + encodeURIComponent(currentWorkOrder.product_code) + '&order=claim_date.desc');
+            if (claims && claims.length > 0) {
+                const listHtml = claims.map(c => {
+                    const dt = new Date(c.claim_date).toLocaleDateString('fi-FI');
+                    return `<div>&bull; <strong>${c.claim_number} (${dt}):</strong> ${c.description}</div>`;
+                }).join('');
+                bar.innerHTML = `<div style="font-weight:700; margin-bottom:2px;">HUOMIO – TUOTTEELLA AIEMPIA REKLAMAATIOITA ERPISSÄ (${claims.length} kpl):</div>${listHtml}`;
+                bar.style.display = 'block';
+            } else {
+                bar.style.display = 'none';
+            }
+        } catch (err) {
+            bar.style.display = 'none';
+        }
+    }
+
+    function viewInspectionGuide() {
+        if (!currentWorkOrder) return;
+        alert(`Tarkastusohjekuva (Demo – ${currentWorkOrder.product_code}):\n\n• Mittaa ulkohalkaisija mikrometrillä kahdesta ristikkäisestä suunnasta.\n• Tarkasta sisämitta tulkilla tai kolmipistemikrometrillä.\n\n(Tuotantoversiossa avaa valokuvan/piirustuksen verkkolevyltä.)`);
+    }
     async function openWorkOrder(wo) {
         currentWorkOrder = wo;
         currentHistoryMode = 'wo';
