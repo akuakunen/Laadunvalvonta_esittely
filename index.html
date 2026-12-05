@@ -721,9 +721,7 @@
                 if (failedChecks > 0) {
                     alerts.push(`${failedChecks} TOLERANSSIYLITYS(TÄ)`);
                 }
-                if (scrapQty > 0 && (scrapQty / totalProduced) > 0.04) {
-                    alerts.push(`KORKEA HYLKY (${((scrapQty / totalProduced) * 100).toFixed(1)} %)`);
-                }
+               
 
                 const hasAlert = alerts.length > 0;
                 if (onlyAlerts && !hasAlert) return;
