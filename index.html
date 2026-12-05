@@ -239,13 +239,21 @@
     let currentSpecs = [];
 
     const mSelect = document.getElementById('machine-select');
-    for (let i = 1; i <= 65; i++) {
-        let id = 'K' + i;
-        let opt = document.createElement('option');
-        opt.value = id;
-        opt.textContent = `${id} (Koneistamo)`;
-        mSelect.appendChild(opt);
-    }
+    const machineGroups = [
+        { prefix: 'B', count: 15 },
+        { prefix: 'H', count: 15 },
+        { prefix: 'I', count: 15 },
+        { prefix: 'S', count: 20 }
+    ];
+    machineGroups.forEach(g => {
+        for (let i = 1; i <= g.count; i++) {
+            let id = g.prefix + i;
+            let opt = document.createElement('option');
+            opt.value = id;
+            opt.textContent = id;
+            mSelect.appendChild(opt);
+        }
+    });
 
     function switchTab(tab, btn) {
         document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -270,9 +278,9 @@
         try {
             const rows = await sbFetch('work_orders?status=eq.ACTIVE&select=*');
             allActiveOrders = (rows || []).sort((a, b) => {
-                const numA = parseInt((a.machine_id || 'K999').replace(/\D/g, '')) || 999;
-                const numB = parseInt((b.machine_id || 'K999').replace(/\D/g, '')) || 999;
-                return numA - numB;
+                const mA = a.machine_id || 'Z999';
+                const mB = b.machine_id || 'Z999';
+                return mA.localeCompare(mB, 'fi', { numeric: true });
             });
             document.getElementById('active-count').textContent = allActiveOrders.length;
             renderActiveOrders(allActiveOrders);
