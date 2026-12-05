@@ -55,36 +55,41 @@
             cursor: pointer; display: flex; justify-content: space-between; align-items: center;
         }
         .match-item:hover { background: #1e293b; border-color: var(--accent); }
+        /* Tiivis yläpalkki ja yhtenäinen mittapöytäkirja */
+        .compact-bar {
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+            background: var(--bg-card); padding: 0.7rem 1.2rem; border-radius: 8px;
+            border: 1px solid #334155; border-left: 4px solid var(--accent);
+            margin-bottom: 1rem; gap: 15px; font-size: 0.9rem;
+        }
+        .compact-info { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+        .compact-info span { color: var(--text-muted); font-size: 0.8rem; display: block; }
+        .compact-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .compact-controls select { width: auto; margin: 0; padding: 6px 10px; font-size: 0.9rem; }
 
-        /* Mittausnäkymä */
-        .grid-2 { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem; }
-        @media (max-width: 800px) { .grid-2 { grid-template-columns: 1fr; } }
-        label { display: block; margin-bottom: 0.3rem; color: var(--text-muted); font-size: 0.9rem; }
-        input, select {
-            width: 100%; padding: 11px; border-radius: 6px; border: 1px solid #475569;
-            background: var(--bg-input); color: white; font-size: 1rem; margin-bottom: 1rem;
+        .sheet-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .sheet-table th {
+            background: #0f172a; color: var(--text-main); padding: 10px 8px;
+            border-bottom: 2px solid #475569; vertical-align: top;
         }
-        .erp-grid {
-            display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
-            background: #0f172a; padding: 1rem; border-radius: 8px;
-            border-left: 4px solid var(--accent); margin-bottom: 1.2rem;
+        .th-tol { display: block; font-size: 0.75rem; color: var(--text-muted); font-weight: normal; margin-top: 2px; }
+        .entry-row { background: rgba(59, 130, 246, 0.12); border-bottom: 2px solid var(--accent); }
+        .entry-row td { padding: 8px; vertical-align: middle; }
+        .m-input {
+            width: 105px !important; padding: 8px !important; margin: 0 !important;
+            font-weight: bold; text-align: center; border: 2px solid #475569 !important;
         }
-        .erp-field span { display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; }
-        .erp-field strong { font-size: 1.05rem; color: white; }
+        .m-input.valid { border-color: var(--ok) !important; background: rgba(16,185,129,0.15) !important; }
+        .m-input.invalid { border-color: var(--err) !important; background: rgba(239,68,68,0.2) !important; }
+        .note-input { width: 100% !important; min-width: 140px; padding: 8px !important; margin: 0 !important; font-size: 0.85rem !important; }
 
-        .measure-row {
-            background: #0f172a; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;
-            border-left: 5px solid var(--text-muted);
-        }
-        .measure-row.valid { border-left-color: var(--ok); }
-        .measure-row.invalid { border-left-color: var(--err); }
-        .btn { padding: 12px 20px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 1rem; }
+        .btn { padding: 10px 16px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.95rem; }
         .btn-primary { background: var(--accent); color: white; }
-        .btn-save { background: var(--ok); color: #000; width: 100%; font-size: 1.1rem; padding: 15px; }
+        .btn-save { background: var(--ok); color: #000; padding: 8px 14px; font-size: 0.9rem; white-space: nowrap; }
         .search-bar { display: flex; gap: 10px; flex-wrap: wrap; }
         .search-bar input { flex: 1; min-width: 200px; margin-bottom: 0; }
-        table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
-        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #334155; }
+        table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.9rem; }
+        th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #334155; }
         th { color: var(--text-muted); }
         .pill-ok { background: rgba(16,185,129,0.2); color: var(--ok); padding: 3px 8px; border-radius: 4px; font-weight: bold; }
         .pill-err { background: rgba(239,68,68,0.2); color: var(--err); padding: 3px 8px; border-radius: 4px; font-weight: bold; }
@@ -100,100 +105,64 @@
     </div>
 </header>
 
-<div class="container">
+<div class="container" style="max-width: 1350px;">
 
-    <!-- VAIHE 1: ALOITUSHAKU (TYÖNUMERO / KONE / KAPPALENUMERO) -->
+    <!-- VAIHE 1: ALOITUSHAKU -->
     <div id="view-start" class="view active">
         <div class="card hero-box">
             <h2 style="border:none; font-size:1.5rem; margin-bottom:0.2rem;">Aloita laatutarkastus</h2>
             <p style="color:var(--text-muted); margin-top:0;">Syötä tai skannaa työnumero, kone tai kappalenumero</p>
-            
-            <input type="text" id="start-query" class="hero-input" placeholder="Esim. TM12345, K1 tai LAIPPA-DN100" 
-                   onkeyup="if(event.key==='Enter') searchWorkOrder()">
-            
+            <input type="text" id="start-query" class="hero-input" placeholder="Esim. TM12345, K1 tai LAIPPA-DN100" onkeyup="if(event.key==='Enter') searchWorkOrder()">
             <div class="quick-chips">
                 <span style="font-size:0.8rem; color:var(--text-muted); align-self:center;">Kokeile:</span>
                 <button class="chip" onclick="quickSearch('TM12345')">TM12345</button>
                 <button class="chip" onclick="quickSearch('K14')">K14</button>
                 <button class="chip" onclick="quickSearch('LAIPPA-DN100')">LAIPPA-DN100</button>
             </div>
-
             <button class="btn btn-primary" style="width:100%; padding:14px; font-size:1.1rem;" onclick="searchWorkOrder()">🔍 HAE TYÖ TIETOKANNASTA</button>
-
             <div id="start-results" style="margin-top:1.5rem;"></div>
         </div>
     </div>
 
-    <!-- VAIHE 2: MITTAUSNÄKYMÄ (KUN TYÖ ON VALITTU) -->
+    <!-- VAIHE 2: KOMPAKTI YLÄPALKKI + YHTENÄINEN MITTAPÖYTÄKIRJA -->
     <div id="view-measure" class="view">
-        <button class="btn" style="background:#334155; color:white; margin-bottom:1rem;" onclick="backToStart()">⬅ Vaihda työnumero / kone</button>
-        
-        <div class="grid-2">
-            <div class="card">
-                <h2>1. Haetut ERP-tiedot</h2>
-                <div id="erp-details" class="erp-grid"></div>
-
-                <label>Kone (vahvista tai vaihda)</label>
-                <select id="machine-select"></select>
-
-                <label>Koneistaja (50 henkilöä)</label>
-                <select id="operator-select">
+        <div class="compact-bar">
+            <div class="compact-info" id="erp-details"></div>
+            <div class="compact-controls">
+                <select id="machine-select" title="Kone"></select>
+                <select id="operator-select" title="Tekijä">
                     <option>Matti Meikäläinen (#104)</option>
                     <option>Teppo Testaaja (#112)</option>
                     <option>Liisa Laatu (#118)</option>
                 </select>
-
-                <label>Tarkastustyyppi</label>
-                <select id="type-select">
+                <select id="type-select" title="Tarkastustyyppi">
                     <option>Ensikappale</option>
                     <option>Sarjatarkastus</option>
                     <option>Lopputarkastus</option>
                 </select>
-            </div>
-
-            <div class="card">
-                <h2>2. Mittapöytäkirja</h2>
-                <div id="specs-container"></div>
-
-                <label>Huomiot / Poikkeaman syy</label>
-                <input type="text" id="notes-input" placeholder="Valinnainen lisätieto...">
-
-                <button class="btn btn-save" id="save-btn" onclick="saveInspection()">💾 TALLENNA TIETOKANTAAN</button>
+                <button class="btn" style="background:#334155; color:white; padding:6px 12px; font-size:0.85rem;" onclick="backToStart()">⬅ Vaihda työ</button>
             </div>
         </div>
 
-        <!-- TYÖMÄÄRÄIMEN TARKASTUSKETJU (HISTORIA & HUOMIOT) -->
-        <div class="card" style="margin-top: 1.5rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #334155; padding-bottom:0.6rem; margin-bottom:1rem;">
-                <h2 style="border:none; margin:0; padding:0;">📋 Tarkastusketju & Huomiot (<span id="history-title-tag"></span>)</h2>
-                <div style="display:flex; gap:8px;">
-                    <button class="btn" id="btn-hist-wo" style="background:var(--accent); color:white; padding:6px 12px; font-size:0.85rem;" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
-                    <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:6px 12px; font-size:0.85rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
+        <div class="card" style="padding: 1rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem;">
+                <h2 style="border:none; margin:0; padding:0; font-size:1.1rem;">📋 Mittapöytäkirja & Tarkastusketju (<span id="history-title-tag"></span>)</h2>
+                <div style="display:flex; gap:6px;">
+                    <button class="btn" id="btn-hist-wo" style="background:var(--accent); color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
+                    <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
                 </div>
             </div>
+
             <div style="overflow-x:auto;">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Aika</th>
-                            <th>Työnumero</th>
-                            <th>Vaihe / Tyyppi</th>
-                            <th>Kone & Tekijä</th>
-                            <th>Tulos</th>
-                            <th>Mitatut arvot</th>
-                            <th>Huomiot / Ongelmat</th>
-                        </tr>
-                    </thead>
-                    <tbody id="wo-history-body">
-                        <tr><td colspan="7">Ladataan tarkastusketjua...</td></tr>
-                    </tbody>
+                <table class="sheet-table">
+                    <thead id="sheet-head"></thead>
+                    <tbody id="sheet-body"></tbody>
                 </table>
             </div>
         </div>
-
-        
     </div>
 
+     
     <!-- VAIHE 3: TIETOKANTAHAKU (HISTORIA) -->
     <div id="view-search" class="view">
         <div class="card">
@@ -321,55 +290,91 @@
             resDiv.innerHTML = `<span style="color:var(--err)">Virhe: ${err.message}</span>`;
         }
     }
+    
+        let currentHistoryMode = 'wo';
+
     async function openWorkOrder(wo) {
         currentWorkOrder = wo;
+        currentHistoryMode = 'wo';
         document.getElementById('view-start').classList.remove('active');
         document.getElementById('view-measure').classList.add('active');
 
         document.getElementById('erp-details').innerHTML = `
-            <div class="erp-field"><span>Työnumero</span><strong>${wo.work_order_id}</strong></div>
-            <div class="erp-field"><span>Kone (ERP)</span><strong>${wo.machine_id || 'Ei määritetty'}</strong></div>
-            <div class="erp-field"><span>Tuotekoodi</span><strong>${wo.product_code}</strong></div>
-            <div class="erp-field"><span>Tuotenumero / Nimike</span><strong>${wo.product_name}</strong></div>
+            <div><span>Työnumero</span><strong>${wo.work_order_id}</strong></div>
+            <div><span>Kone (ERP)</span><strong>${wo.machine_id || '-'}</strong></div>
+            <div><span>Tuotekoodi</span><strong>${wo.product_code}</strong></div>
+            <div><span>Nimike</span><strong>${wo.product_name}</strong></div>
+            <div><span>Eräkoko</span><strong>${wo.batch_size || '-'} kpl</strong></div>
         `;
 
         if (wo.machine_id) {
             document.getElementById('machine-select').value = wo.machine_id;
         }
 
-        const specsDiv = document.getElementById('specs-container');
-        specsDiv.innerHTML = 'Ladataan mittavaatimuksia...';
-
         const specs = await sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*');
         currentSpecs = specs || [];
-        specsDiv.innerHTML = '';
-        currentSpecs.forEach((s, idx) => {
+
+        let headHtml = `
+            <tr>
+                <th>Aika & Tyyppi</th>
+                <th>Työ / Kone / Tekijä</th>
+        `;
+        currentSpecs.forEach(s => {
             const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
             const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
-            specsDiv.innerHTML += `
-                <div class="measure-row" id="mrow-${idx}">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                        <strong>${s.measure_name}</strong>
-                        <span style="color:var(--text-muted); font-size:0.85rem;">Nimellis: ${s.nominal_value} (${min} ... ${max} ${s.unit})</span>
-                    </div>
-                    <input type="number" step="0.001" id="mval-${idx}" placeholder="Syötä mitta (${s.unit})" 
-                           oninput="checkTol(${idx}, ${min}, ${max}, this.value)" style="margin-bottom:0;">
-                </div>
+            headHtml += `
+                <th>
+                    ${s.measure_name}
+                    <span class="th-tol">${s.nominal_value} (${min}..${max} ${s.unit})</span>
+                </th>
             `;
         });
+        headHtml += `
+                <th>Huomiot / Ongelmat</th>
+                <th>Tila / Tallenna</th>
+            </tr>
+        `;
+        document.getElementById('sheet-head').innerHTML = headHtml;
 
         loadWorkOrderHistory('wo');
     }
 
+    function checkCellTol(idx, min, max, input) {
+        if (input.value === '') { input.className = 'm-input'; return; }
+        const num = parseFloat(input.value);
+        input.className = (num >= min && num <= max) ? 'm-input valid' : 'm-input invalid';
+    }
     async function loadWorkOrderHistory(mode) {
         if (!currentWorkOrder) return;
-        const tbody = document.getElementById('wo-history-body');
+        currentHistoryMode = mode;
+        const tbody = document.getElementById('sheet-body');
         const tag = document.getElementById('history-title-tag');
-        
+
         document.getElementById('btn-hist-wo').style.background = mode === 'wo' ? 'var(--accent)' : '#334155';
         document.getElementById('btn-hist-prod').style.background = mode === 'prod' ? 'var(--accent)' : '#334155';
 
-        tbody.innerHTML = '<tr><td colspan="7">Haetaan tarkastusketjua...</td></tr>';
+        let entryRowHtml = `
+            <tr class="entry-row">
+                <td><strong style="color:var(--accent);">+ UUSI MITTAUS</strong><br><span style="font-size:0.75rem; color:var(--text-muted);">Nyt</span></td>
+                <td><b>${currentWorkOrder.work_order_id}</b><br><span style="font-size:0.8rem; color:var(--text-muted);">Valitse ylhäältä</span></td>
+        `;
+        currentSpecs.forEach((s, idx) => {
+            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+            entryRowHtml += `
+                <td>
+                    <input type="number" step="0.001" id="mval-${idx}" class="m-input" placeholder="${s.nominal_value}"
+                           oninput="checkCellTol(${idx}, ${min}, ${max}, this)">
+                </td>
+            `;
+        });
+        entryRowHtml += `
+                <td><input type="text" id="notes-input" class="note-input" placeholder="Kirjoita huomio / ongelma..."></td>
+                <td><button class="btn btn-save" id="save-btn" onclick="saveInspection()">💾 TALLENNA</button></td>
+            </tr>
+        `;
+
+        tbody.innerHTML = entryRowHtml + `<tr><td colspan="${currentSpecs.length + 4}" style="color:var(--text-muted);">Ladataan historiatietoja...</td></tr>`;
 
         try {
             let path = 'inspections?select=*&order=created_at.desc&limit=50';
@@ -382,42 +387,138 @@
             }
 
             const rows = await sbFetch(path);
+            let histHtml = '';
 
             if (!rows || rows.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei vielä aiempia kirjauksia.</td></tr>';
+                histHtml = `<tr><td colspan="${currentSpecs.length + 4}" style="color:var(--text-muted);">Ei vielä aiempia kirjauksia.</td></tr>`;
+            } else {
+                rows.forEach(row => {
+                    const dt = new Date(row.created_at).toLocaleString('fi-FI');
+                    histHtml += `
+                        <tr style="${!row.is_passed ? 'background:rgba(239,68,68,0.08);' : ''}">
+                            <td>${dt}<br><span style="font-size:0.8rem; color:var(--text-muted);">${row.inspection_type}</span></td>
+                            <td><b>${row.work_order_id}</b> &bull; <b>${row.machine_id}</b><br><span style="font-size:0.8rem; color:var(--text-muted);">${row.operator_name}</span></td>
+                    `;
+
+                    currentSpecs.forEach(spec => {
+                        const found = row.measurements.find(m => m.name === spec.measure_name);
+                        if (found) {
+                            histHtml += `<td style="font-weight:bold; color:${found.ok ? '#10b981' : '#ef4444'};">${found.value} <span style="font-weight:normal; font-size:0.8rem;">${found.unit}</span></td>`;
+                        } else {
+                            histHtml += `<td style="color:var(--text-muted);">-</td>`;
+                        }
+                    });
+
+                    const noteHtml = row.notes
+                        ? `<span style="background:rgba(245,158,11,0.15); color:#fbbf24; padding:3px 7px; border-radius:4px; display:inline-block;">⚠️ ${row.notes}</span>`
+                        : '<span style="color:var(--text-muted);">-</span>';
+
+                    histHtml += `
+                            <td>${noteHtml}</td>
+                            <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                        </tr>
+                    `;
+                });
+            }
+
+            tbody.innerHTML = entryRowHtml + histHtml;
+        } catch (err) {
+            tbody.innerHTML = entryRowHtml + `<tr><td colspan="${currentSpecs.length + 4}" style="color:var(--err)">Virhe: ${err.message}</td></tr>`;
+        }
+    }
+    async function saveInspection() {
+        if (!currentWorkOrder) return;
+
+        let allValid = true;
+        let measuredData = [];
+
+        for (let i = 0; i < currentSpecs.length; i++) {
+            const valStr = document.getElementById(`mval-${i}`).value;
+            if (!valStr) { alert('Täytä kaikki mittakentät ylimmältä riviltä!'); return; }
+
+            const val = parseFloat(valStr);
+            const s = currentSpecs[i];
+            const min = Number(s.nominal_value) + Number(s.tol_minus);
+            const max = Number(s.nominal_value) + Number(s.tol_plus);
+            const ok = (val >= min && val <= max);
+            if (!ok) allValid = false;
+
+            measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
+        }
+
+        const btn = document.getElementById('save-btn');
+        btn.disabled = true;
+        btn.textContent = 'Tallennetaan...';
+
+        try {
+            await sbFetch('inspections', {
+                method: 'POST',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify({
+                    work_order_id: currentWorkOrder.work_order_id,
+                    product_code: currentWorkOrder.product_code,
+                    machine_id: document.getElementById('machine-select').value,
+                    operator_name: document.getElementById('operator-select').value,
+                    inspection_type: document.getElementById('type-select').value,
+                    is_passed: allValid,
+                    measurements: measuredData,
+                    notes: document.getElementById('notes-input').value || null
+                })
+            });
+
+            loadWorkOrderHistory(currentHistoryMode);
+        } catch (err) {
+            alert('Virhe tallennuksessa: ' + err.message);
+            btn.disabled = false;
+            btn.textContent = '💾 TALLENNA';
+        }
+    }
+
+    async function searchDatabase() {
+        const tbody = document.getElementById('results-body');
+        const q = document.getElementById('search-query').value.trim();
+        tbody.innerHTML = '<tr><td colspan="8">Haetaan tietokannasta...</td></tr>';
+
+        try {
+            let path = 'inspections?select=*&order=created_at.desc&limit=50';
+            if (q) {
+                const filter = `(work_order_id.ilike.*${q}*,product_code.ilike.*${q}*,machine_id.ilike.*${q}*)`;
+                path += '&or=' + encodeURIComponent(filter);
+            }
+
+            const data = await sbFetch(path);
+
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8">Ei hakutuloksia.</td></tr>';
                 return;
             }
 
             tbody.innerHTML = '';
-            rows.forEach(row => {
+            data.forEach(row => {
                 const dt = new Date(row.created_at).toLocaleString('fi-FI');
                 const measuresStr = row.measurements.map(m =>
                     `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
                 ).join('<br>');
 
-                const noteHtml = row.notes 
-                    ? `<span style="background:rgba(245,158,11,0.15); color:#fbbf24; padding:4px 8px; border-radius:4px; display:inline-block;">⚠️ ${row.notes}</span>` 
-                    : '<span style="color:var(--text-muted);">-</span>';
-
                 tbody.innerHTML += `
-                    <tr style="${!row.is_passed ? 'background:rgba(239,68,68,0.08);' : ''}">
+                    <tr>
                         <td>${dt}</td>
                         <td><b>${row.work_order_id}</b></td>
-                        <td>${row.inspection_type}</td>
-                        <td><b>${row.machine_id}</b> &bull; ${row.operator_name}</td>
+                        <td>${row.product_code}</td>
+                        <td>${row.machine_id}</td>
+                        <td>${row.operator_name}</td>
                         <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
                         <td>${measuresStr}</td>
-                        <td>${noteHtml}</td>
+                        <td>${row.notes || '-'}</td>
                     </tr>
                 `;
             });
         } catch (err) {
-            tbody.innerHTML = `<tr><td colspan="7" style="color:var(--err)">Virhe: ${err.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${err.message}</td></tr>`;
         }
     }
-
-       
 </script>
 </body>
 </html>
+
 
