@@ -522,11 +522,6 @@
     }
 
 
-            tbody.innerHTML = entryRowHtml + histHtml;
-        } catch (err) {
-            tbody.innerHTML = entryRowHtml + `<tr><td colspan="${currentSpecs.length + 4}" style="color:var(--err)">Virhe: ${err.message}</td></tr>`;
-        }
-    }
     async function saveInspection() {
         if (!currentWorkOrder) return;
 
