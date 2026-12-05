@@ -161,6 +161,37 @@
                 <button class="btn btn-save" id="save-btn" onclick="saveInspection()">💾 TALLENNA TIETOKANTAAN</button>
             </div>
         </div>
+
+        <!-- TYÖMÄÄRÄIMEN TARKASTUSKETJU (HISTORIA & HUOMIOT) -->
+        <div class="card" style="margin-top: 1.5rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #334155; padding-bottom:0.6rem; margin-bottom:1rem;">
+                <h2 style="border:none; margin:0; padding:0;">📋 Tarkastusketju & Huomiot (<span id="history-title-tag"></span>)</h2>
+                <div style="display:flex; gap:8px;">
+                    <button class="btn" id="btn-hist-wo" style="background:var(--accent); color:white; padding:6px 12px; font-size:0.85rem;" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
+                    <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:6px 12px; font-size:0.85rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
+                </div>
+            </div>
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Aika</th>
+                            <th>Työnumero</th>
+                            <th>Vaihe / Tyyppi</th>
+                            <th>Kone & Tekijä</th>
+                            <th>Tulos</th>
+                            <th>Mitatut arvot</th>
+                            <th>Huomiot / Ongelmat</th>
+                        </tr>
+                    </thead>
+                    <tbody id="wo-history-body">
+                        <tr><td colspan="7">Ladataan tarkastusketjua...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        
     </div>
 
     <!-- VAIHE 3: TIETOKANTAHAKU (HISTORIA) -->
