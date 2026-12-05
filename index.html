@@ -209,11 +209,14 @@
                     <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
                 </div>
             </div>
-<div style="display:flex; gap:6px; align-items:center;">
+   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem;">
+                <h2 style="border:none; margin:0; padding:0; font-size:1.1rem;">📋 Mittapöytäkirja & Tarkastusketju (<span id="history-title-tag"></span>)</h2>
+                <div style="display:flex; gap:6px; align-items:center;">
                     <button class="btn" style="background:#f1f5f9; font-weight:700;" onclick="viewInspectionGuide()">Tarkastusohjekuva</button>
                     <button class="btn" id="btn-hist-wo" style="background:var(--accent); color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
                     <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
                 </div>
+            </div>
             <div style="overflow-x:auto;">
                 <table class="sheet-table">
                     <thead id="sheet-head"></thead>
@@ -511,6 +514,8 @@
         alert(`Tarkastusohjekuva (Demo – ${currentWorkOrder.product_code}):\n\n• Mittaa ulkohalkaisija mikrometrillä kahdesta ristikkäisestä suunnasta.\n• Tarkasta sisämitta tulkilla tai kolmipistemikrometrillä.\n\n(Tuotantoversiossa avaa valokuvan/piirustuksen verkkolevyltä.)`);
     }
     async function openWorkOrder(wo) {
+         updateSetupBar();
+        updateClaimBar();
         currentWorkOrder = wo;
         currentHistoryMode = 'wo';
         document.getElementById('view-start').classList.remove('active');
