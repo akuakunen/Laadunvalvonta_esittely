@@ -107,23 +107,39 @@
 
 <div class="container" style="max-width: 1350px;">
 
-    <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET -->
+      <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET (EXCEL-NÄKYMÄ) -->
     <div id="view-start" class="view active">
-        <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #334155; padding-bottom:0.8rem; margin-bottom:1rem;">
+        <div class="card" style="padding: 1.2rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #334155; padding-bottom:0.8rem; margin-bottom:0.8rem;">
                 <div>
-                    <h2 style="border:none; margin:0; padding:0; font-size:1.3rem;">🏭 Ajossa olevat työmääräimet (<span id="active-count">0</span> kpl)</h2>
-                    <span style="color:var(--text-muted); font-size:0.85rem;">Järjestetty koneen mukaan – klikkaa työtä avataksesi mittapöytäkirjan</span>
+                    <h2 style="border:none; margin:0; padding:0; font-size:1.25rem;">🏭 Ajossa olevat työmääräimet (<span id="active-count">0</span> kpl)</h2>
+                    <span style="color:var(--text-muted); font-size:0.85rem;">Järjestetty koneen mukaan – klikkaa riviä avataksesi mittapöytäkirjan</span>
                 </div>
                 <input type="text" id="start-filter" placeholder="Suodata: K1, TM12345, Laippa..." 
-                       oninput="filterActiveList()" style="width:280px; margin:0; padding:10px 14px;">
+                       oninput="filterActiveList()" style="width:280px; margin:0; padding:9px 12px;">
             </div>
 
-            <div id="active-jobs-list" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:12px;">
-                <div style="color:var(--text-muted);">Ladataan ajossa olevia töitä ERPistä...</div>
+            <div style="overflow-x:auto;">
+                <table class="sheet-table" style="cursor:pointer;">
+                    <thead>
+                        <tr>
+                            <th style="width:85px;">Kone</th>
+                            <th style="width:120px;">Työnumero</th>
+                            <th style="width:160px;">Tuotekoodi</th>
+                            <th>Nimike / Kappale</th>
+                            <th>Asiakas</th>
+                            <th style="width:90px;">Eräkoko</th>
+                            <th style="width:110px; text-align:right;">Toiminto</th>
+                        </tr>
+                    </thead>
+                    <tbody id="active-jobs-list">
+                        <tr><td colspan="7" style="color:var(--text-muted);">Ladataan ajossa olevia töitä ERPistä...</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
+
 
     <!-- VAIHE 2: KOMPAKTI YLÄPALKKI + YHTENÄINEN MITTAPÖYTÄKIRJA -->
     <div id="view-measure" class="view">
@@ -281,29 +297,28 @@
     }
 
     function renderActiveOrders(list) {
-        const listDiv = document.getElementById('active-jobs-list');
+        const tbody = document.getElementById('active-jobs-list');
         if (!list || list.length === 0) {
-            listDiv.innerHTML = '<div style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia töitä.</div>';
+            tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia töitä.</td></tr>';
             return;
         }
-        listDiv.innerHTML = '';
+        tbody.innerHTML = '';
         list.forEach(wo => {
-            const card = document.createElement('div');
-            card.className = 'match-item';
-            card.style.margin = '0';
-            card.style.flexDirection = 'column';
-            card.style.alignItems = 'flex-start';
-            card.style.gap = '6px';
-            card.innerHTML = `
-                <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
-                    <span style="background:var(--accent); color:white; font-weight:bold; padding:3px 10px; border-radius:4px; font-size:0.95rem;">${wo.machine_id || '-'}</span>
-                    <strong style="color:var(--text-main); font-size:1rem;">${wo.work_order_id}</strong>
-                </div>
-                <div style="font-weight:bold; color:#e2e8f0; margin-top:2px;">${wo.product_code}</div>
-                <div style="font-size:0.85rem; color:var(--text-muted);">${wo.product_name} (${wo.batch_size || '-'} kpl)</div>
+            const tr = document.createElement('tr');
+            tr.style.transition = 'background 0.15s';
+            tr.onmouseenter = () => tr.style.background = 'rgba(59, 130, 246, 0.15)';
+            tr.onmouseleave = () => tr.style.background = '';
+            tr.innerHTML = `
+                <td><span style="background:var(--accent); color:white; font-weight:bold; padding:3px 9px; border-radius:4px; font-size:0.85rem; display:inline-block; min-width:45px; text-align:center;">${wo.machine_id || '-'}</span></td>
+                <td><strong>${wo.work_order_id}</strong></td>
+                <td style="color:#93c5fd; font-weight:600;">${wo.product_code}</td>
+                <td>${wo.product_name}</td>
+                <td style="color:var(--text-muted);">${wo.customer_name || '-'}</td>
+                <td>${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
+                <td style="text-align:right; color:var(--ok); font-weight:bold;">Avaa ➔</td>
             `;
-            card.onclick = () => openWorkOrder(wo);
-            listDiv.appendChild(card);
+            tr.onclick = () => openWorkOrder(wo);
+            tbody.appendChild(tr);
         });
     }
 
