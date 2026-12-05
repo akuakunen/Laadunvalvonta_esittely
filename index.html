@@ -107,38 +107,7 @@
 
 <div class="container" style="max-width: 1350px;">
 
-      <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET (EXCEL-NÄKYMÄ) -->
-    <div id="view-start" class="view active">
-        <div class="card" style="padding: 1.2rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #334155; padding-bottom:0.8rem; margin-bottom:0.8rem;">
-                <div>
-                    <h2 style="border:none; margin:0; padding:0; font-size:1.25rem;">🏭 Ajossa olevat työmääräimet (<span id="active-count">0</span> kpl)</h2>
-                    <span style="color:var(--text-muted); font-size:0.85rem;">Järjestetty koneen mukaan – klikkaa riviä avataksesi mittapöytäkirjan</span>
-                </div>
-                <input type="text" id="start-filter" placeholder="Suodata: K1, TM12345, Laippa..." 
-                       oninput="filterActiveList()" style="width:280px; margin:0; padding:9px 12px;">
-            </div>
-
-            <div style="overflow-x:auto;">
-                <table class="sheet-table" style="cursor:pointer;">
-                    <thead>
-                        <tr>
-                            <th style="width:85px;">Kone</th>
-                            <th style="width:120px;">Työnumero</th>
-                            <th style="width:160px;">Tuotekoodi</th>
-                            <th>Nimike / Kappale</th>
-                            <th>Asiakas</th>
-                            <th style="width:90px;">Eräkoko</th>
-                            <th style="width:110px; text-align:right;">Toiminto</th>
-                        </tr>
-                    </thead>
-                    <tbody id="active-jobs-list">
-                        <tr><td colspan="7" style="color:var(--text-muted);">Ladataan ajossa olevia töitä ERPistä...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
+      <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET.
 
 
     <!-- VAIHE 2: KOMPAKTI YLÄPALKKI + YHTENÄINEN MITTAPÖYTÄKIRJA -->
@@ -289,18 +258,39 @@
         }
     }
 
+      let selectedMachineGroup = 'ALL';
+
+    function setMachineGroup(group, btn) {
+        selectedMachineGroup = group;
+        document.querySelectorAll('#machine-group-btns button').forEach(b => {
+            b.style.background = 'transparent';
+            b.style.color = 'var(--text-muted)';
+        });
+        btn.style.background = 'var(--accent)';
+        btn.style.color = 'white';
+        filterActiveList();
+    }
+
     function filterActiveList() {
         const q = document.getElementById('start-filter').value.trim().toUpperCase();
-        if (!q) {
-            renderActiveOrders(allActiveOrders);
-            return;
-        }
-        const filtered = allActiveOrders.filter(wo =>
-            (wo.machine_id && wo.machine_id.toUpperCase().includes(q)) ||
-            (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
-            (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
-            (wo.product_name && wo.product_name.toUpperCase().includes(q))
-        );
+        
+        const filtered = allActiveOrders.filter(wo => {
+            const mId = (wo.machine_id || '').toUpperCase();
+            
+            // 1. Tarkistetaan valittu koneperhe (B, H, I, S tai ALL)
+            if (selectedMachineGroup !== 'ALL' && !mId.startsWith(selectedMachineGroup)) {
+                return false;
+            }
+
+            // 2. Jos tekstikentässä on haku, suodatetaan koneella, työnumerolla tai tuotteella
+            if (!q) return true;
+            return mId.includes(q) ||
+                (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
+                (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
+                (wo.product_name && wo.product_name.toUpperCase().includes(q));
+        });
+
+        document.getElementById('active-count').textContent = filtered.length;
         renderActiveOrders(filtered);
     }
 
