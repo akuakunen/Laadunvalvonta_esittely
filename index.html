@@ -107,8 +107,48 @@
 
 <div class="container" style="max-width: 1350px;">
 
-      <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET.
+      <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET (EXCEL-NÄKYMÄ + KONESUODATUS) -->
+    <div id="view-start" class="view active">
+        <div class="card" style="padding: 1.2rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid #334155; padding-bottom:0.8rem; margin-bottom:0.8rem;">
+                <div>
+                    <h2 style="border:none; margin:0; padding:0; font-size:1.25rem;">🏭 Ajossa olevat työmääräimet (<span id="active-count">0</span> kpl)</h2>
+                    <span style="color:var(--text-muted); font-size:0.85rem;">Valitse koneosasto tai suodata koneella / työnumerolla</span>
+                </div>
+                
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <div id="machine-group-btns" style="display:flex; gap:4px; background:#0f172a; padding:4px; border-radius:6px; border:1px solid #334155;">
+                        <button class="btn" data-group="ALL" onclick="setMachineGroup('ALL', this)" style="padding:6px 12px; font-size:0.85rem; background:var(--accent); color:white;">Kaikki</button>
+                        <button class="btn" data-group="B" onclick="setMachineGroup('B', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">B</button>
+                        <button class="btn" data-group="H" onclick="setMachineGroup('H', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">H</button>
+                        <button class="btn" data-group="I" onclick="setMachineGroup('I', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">I</button>
+                        <button class="btn" data-group="S" onclick="setMachineGroup('S', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">S</button>
+                    </div>
+                    <input type="text" id="start-filter" placeholder="Kone (esim. S2) tai työ..." 
+                           oninput="filterActiveList()" style="width:210px; margin:0; padding:8px 12px; font-size:0.9rem;">
+                </div>
+            </div>
 
+            <div style="overflow-x:auto;">
+                <table class="sheet-table" style="cursor:pointer;">
+                    <thead>
+                        <tr>
+                            <th style="width:85px;">Kone</th>
+                            <th style="width:120px;">Työnumero</th>
+                            <th style="width:160px;">Tuotekoodi</th>
+                            <th>Nimike / Kappale</th>
+                            <th>Asiakas</th>
+                            <th style="width:90px;">Eräkoko</th>
+                            <th style="width:110px; text-align:right;">Toiminto</th>
+                        </tr>
+                    </thead>
+                    <tbody id="active-jobs-list">
+                        <tr><td colspan="7" style="color:var(--text-muted);">Ladataan ajossa olevia töitä ERPistä...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 
     <!-- VAIHE 2: KOMPAKTI YLÄPALKKI + YHTENÄINEN MITTAPÖYTÄKIRJA -->
     <div id="view-measure" class="view">
