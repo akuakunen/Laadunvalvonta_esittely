@@ -239,20 +239,7 @@
         if (tab === 'search') searchDatabase();
     }
 
-    function backToStart() {
-        document.getElementById('view-measure').classList.remove('active');
-        document.getElementById('view-start').classList.add('active');
-        document.getElementById('start-results').innerHTML = '';
-        document.getElementById('start-query').value = '';
-        document.getElementById('start-query').focus();
-    }
-
-    function quickSearch(val) {
-        document.getElementById('start-query').value = val;
-        searchWorkOrder();
-    }
-
-    async function searchWorkOrder() {
+   
            let allActiveOrders = [];
 
     function backToStart() {
