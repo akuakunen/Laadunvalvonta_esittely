@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Koneistamo QC - Laadunvalvonta</title>
-        <style>
+    <style>
         :root {
             --bg-page: #ffffff;
             --bg-subtle: #f8fafc;
@@ -13,6 +13,7 @@
             --text-muted: #475569;
             --border: #cbd5e1;
             --border-dark: #94a3b8;
+            --accent: #1e293b;
             --ok: #15803d;
             --ok-bg: #f0fdf4;
             --err: #b91c1c;
@@ -21,7 +22,6 @@
         * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
         body { margin: 0; background: var(--bg-page); color: var(--text-main); font-size: 12px; line-height: 1.35; }
         
-        /* Pelkistetty, valkoinen yläpalkki */
         header {
             background: var(--bg-subtle); color: var(--text-main); padding: 0.5rem 1.2rem;
             display: flex; justify-content: space-between; align-items: center;
@@ -40,8 +40,7 @@
         .tab-btn:hover { background: var(--bg-header); }
         .tab-btn.active { background: #1e293b; color: #ffffff; border-color: #1e293b; }
 
-       .container { width: 100%; max-width: 100%; margin: 0.6rem 0; padding: 0 0.8rem; }
-
+        .container { width: 100%; max-width: 100%; margin: 0.6rem 0; padding: 0 0.8rem; }
         .view { display: none; }
         .view.active { display: block; }
         .card {
@@ -52,14 +51,12 @@
             margin-top: 0; font-size: 0.9rem; font-weight: 700; color: #0f172a;
             border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; text-transform: uppercase;
         }
-
-        input, select {
+                input, select {
             width: 100%; padding: 4px 8px; border-radius: 2px; border: 1px solid var(--border-dark);
             background: #ffffff; color: #0f172a; font-size: 0.8rem; margin-bottom: 0.5rem;
         }
         input:focus, select:focus { outline: 1px solid #0f172a; border-color: #0f172a; }
 
-        /* Tiivis tekninen tietorivi ylhäällä */
         .compact-bar {
             display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
             background: var(--bg-subtle); padding: 0.45rem 0.8rem; border-radius: 2px;
@@ -72,7 +69,6 @@
         .compact-controls { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
         .compact-controls select { width: auto; margin: 0; padding: 4px 6px; font-size: 0.78rem; }
 
-        /* Selkeä, tiivis ruudukko ja rivimerkinnät */
         .sheet-table, table { width: 100%; border-collapse: collapse; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
         .sheet-table th, th {
             background: var(--bg-header); color: #0f172a; padding: 5px 8px; text-align: left;
@@ -85,7 +81,6 @@
         .sheet-table tbody tr:hover { background: #f1f5f9 !important; }
         .th-tol { display: block; font-size: 0.7rem; color: var(--text-muted); font-weight: normal; text-transform: none; margin-top: 1px; font-family: Consolas, monospace; }
 
-        /* Uuden mittauksen syöttörivi (selkeä erottelu) */
         .entry-row { background: #f8fafc !important; border-bottom: 2px solid #0f172a !important; }
         .entry-row td { padding: 5px 6px; border-color: var(--border-dark); }
         .m-input {
@@ -93,12 +88,10 @@
             font-weight: 700; text-align: right; border: 1px solid #64748b !important;
             font-family: Consolas, monospace; font-size: 0.82rem !important;
         }
-        /* Värit aktivoituvat VAIN toleranssin mukaan */
         .m-input.valid { border-color: var(--ok) !important; background: var(--ok-bg) !important; color: var(--ok) !important; }
         .m-input.invalid { border-color: var(--err) !important; background: var(--err-bg) !important; color: var(--err) !important; }
         .note-input { width: 100% !important; min-width: 140px; padding: 4px 6px !important; margin: 0 !important; font-size: 0.78rem !important; }
 
-        /* Neutraalit tekniset painikkeet */
         .btn { padding: 4px 10px; border: 1px solid var(--border-dark); border-radius: 2px; font-weight: 600; cursor: pointer; font-size: 0.78rem; background: #ffffff; color: #0f172a; }
         .btn:hover { background: var(--bg-header); }
         .btn-primary { background: #1e293b; color: #ffffff; border-color: #1e293b; }
@@ -108,18 +101,15 @@
         .search-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 0.6rem; }
         .search-bar input { flex: 1; min-width: 200px; margin-bottom: 0; }
         
-        /* Tila- ja virhemerkinnät */
         .pill-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #86efac; padding: 1px 6px; border-radius: 2px; font-weight: 700; font-size: 0.72rem; }
         .pill-err { background: var(--err-bg); color: var(--err); border: 1px solid #fca5a5; padding: 1px 6px; border-radius: 2px; font-weight: 700; font-size: 0.72rem; }
     </style>
-
-
 </head>
 <body>
 
 <header>
     <div class="logo">⚙️ Koneistamo QC <span class="badge">ERP-Haku Demo</span></div>
-     <div class="nav-tabs">
+    <div class="nav-tabs">
         <button class="tab-btn active" onclick="switchTab('start', this)">Työjono & Mittaus</button>
         <button class="tab-btn" onclick="switchTab('search', this)">Mittahistoria (SQL)</button>
         <button class="tab-btn" onclick="switchTab('report', this)">Työnjohdon raportti</button>
@@ -127,26 +117,25 @@
 </header>
 
 <div class="container">
-
-      <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET (EXCEL-NÄKYMÄ + KONESUODATUS) -->
+    <!-- VAIHE 1: KAIKKI AJOSSA OLEVAT TYÖMÄÄRÄIMET -->
     <div id="view-start" class="view active">
         <div class="card" style="padding: 1.2rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid #334155; padding-bottom:0.8rem; margin-bottom:0.8rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid #cbd5e1; padding-bottom:0.8rem; margin-bottom:0.8rem;">
                 <div>
-                    <h2 style="border:none; margin:0; padding:0; font-size:1.25rem;">🏭 Ajossa olevat työmääräimet (<span id="active-count">0</span> kpl)</h2>
-                    <span style="color:var(--text-muted); font-size:0.85rem;">Valitse koneosasto tai suodata koneella / työnumerolla</span>
+                    <h2 style="border:none; margin:0; padding:0; font-size:1.1rem;">🏭 Ajossa olevat työmääräimet (<span id="active-count">0</span> kpl)</h2>
+                    <span style="color:var(--text-muted); font-size:0.8rem;">Valitse koneosasto tai suodata koneella / työnumerolla</span>
                 </div>
                 
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    <div id="machine-group-btns" style="display:flex; gap:4px; background:#0f172a; padding:4px; border-radius:6px; border:1px solid #334155;">
-                        <button class="btn" data-group="ALL" onclick="setMachineGroup('ALL', this)" style="padding:6px 12px; font-size:0.85rem; background:var(--accent); color:white;">Kaikki</button>
-                        <button class="btn" data-group="B" onclick="setMachineGroup('B', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">B</button>
-                        <button class="btn" data-group="H" onclick="setMachineGroup('H', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">H</button>
-                        <button class="btn" data-group="I" onclick="setMachineGroup('I', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">I</button>
-                        <button class="btn" data-group="S" onclick="setMachineGroup('S', this)" style="padding:6px 12px; font-size:0.85rem; background:transparent; color:var(--text-muted);">S</button>
+                    <div id="machine-group-btns" style="display:flex; gap:4px; background:#f1f5f9; padding:3px; border-radius:3px; border:1px solid #94a3b8;">
+                        <button class="btn" data-group="ALL" onclick="setMachineGroup('ALL', this)" style="padding:4px 10px; background:#1e293b; color:white;">Kaikki</button>
+                        <button class="btn" data-group="B" onclick="setMachineGroup('B', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">B</button>
+                        <button class="btn" data-group="H" onclick="setMachineGroup('H', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">H</button>
+                        <button class="btn" data-group="I" onclick="setMachineGroup('I', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">I</button>
+                        <button class="btn" data-group="S" onclick="setMachineGroup('S', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">S</button>
                     </div>
                     <input type="text" id="start-filter" placeholder="Kone (esim. S2) tai työ..." 
-                           oninput="filterActiveList()" style="width:210px; margin:0; padding:8px 12px; font-size:0.9rem;">
+                           oninput="filterActiveList()" style="width:200px; margin:0; padding:5px 8px;">
                 </div>
             </div>
 
@@ -171,7 +160,7 @@
         </div>
     </div>
 
-    <!-- VAIHE 2: KOMPAKTI YLÄPALKKI + YHTENÄINEN MITTAPÖYTÄKIRJA -->
+    <!-- VAIHE 2: KOMPAKTI YLÄPALKKI + ASETUSTARKASTUS + REKLAMAATIOT + MITTAPÖYTÄKIRJA -->
     <div id="view-measure" class="view">
         <div class="compact-bar">
             <div class="compact-info" id="erp-details"></div>
@@ -182,11 +171,10 @@
                     <option>Teppo Testaaja (#112)</option>
                     <option>Liisa Laatu (#118)</option>
                 </select>
-               
-                <button class="btn" style="background:#334155; color:white; padding:6px 12px; font-size:0.85rem;" onclick="backToStart()">⬅ Vaihda työ</button>
+                <button class="btn" style="background:#334155; color:white;" onclick="backToStart()">⬅ Vaihda työ</button>
             </div>
         </div>
-         <!-- ASETUSTARKASTUS (SKANNAA / LIITÄ KUVA TAI PDF) -->
+
         <div class="compact-bar" style="background:#ffffff; border-left:3px solid #64748b; padding:0.4rem 0.8rem;">
             <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
                 <span style="font-weight:700; text-transform:uppercase; font-size:0.75rem; color:#0f172a;">Asetustarkastus:</span>
@@ -198,25 +186,20 @@
                 <button class="btn btn-primary" onclick="document.getElementById('setup-file-input').click()">Skannaa / Liitä asetustarkastus</button>
             </div>
         </div>
-  <!-- ILMAINEN REKLAMAATIOHUOMAUTUS ERP-KANNASTA (NÄKYY VAIN JOS REKLAMAATIOITA) -->
+
         <div id="claim-alert-bar" style="display:none; background:#fef3c7; border:1px solid #f59e0b; border-left:4px solid #d97706; color:#78350f; padding:0.45rem 0.8rem; border-radius:2px; margin-bottom:0.6rem; font-size:0.8rem;">
         </div>
+
         <div class="card" style="padding: 1rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem;">
-                <h2 style="border:none; margin:0; padding:0; font-size:1.1rem;">📋 Mittapöytäkirja & Tarkastusketju (<span id="history-title-tag"></span>)</h2>
-                <div style="display:flex; gap:6px;">
-                    <button class="btn" id="btn-hist-wo" style="background:var(--accent); color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
-                    <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
-                </div>
-            </div>
-   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem;">
-                <h2 style="border:none; margin:0; padding:0; font-size:1.1rem;">📋 Mittapöytäkirja & Tarkastusketju (<span id="history-title-tag"></span>)</h2>
+                <h2 style="border:none; margin:0; padding:0; font-size:1rem;">📋 Mittapöytäkirja & Tarkastusketju (<span id="history-title-tag"></span>)</h2>
                 <div style="display:flex; gap:6px; align-items:center;">
                     <button class="btn" style="background:#f1f5f9; font-weight:700;" onclick="viewInspectionGuide()">Tarkastusohjekuva</button>
-                    <button class="btn" id="btn-hist-wo" style="background:var(--accent); color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
-                    <button class="btn" id="btn-hist-prod" style="background:#334155; color:white; padding:5px 10px; font-size:0.8rem;" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
+                    <button class="btn" id="btn-hist-wo" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
+                    <button class="btn" id="btn-hist-prod" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
                 </div>
             </div>
+
             <div style="overflow-x:auto;">
                 <table class="sheet-table">
                     <thead id="sheet-head"></thead>
@@ -225,16 +208,14 @@
             </div>
         </div>
     </div>
-
-     
     <!-- VAIHE 3: TIETOKANTAHAKU (HISTORIA) -->
     <div id="view-search" class="view">
         <div class="card">
             <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
             <div class="search-bar">
-                <input type="text" id="search-query" placeholder="Hae esim. LAIPPA-DN100, TM12345 tai K1..." onkeyup="if(event.key==='Enter') searchDatabase()">
+                <input type="text" id="search-query" placeholder="Hae esim. LAIPPA-DN100, TM12345 tai B1..." onkeyup="if(event.key==='Enter') searchDatabase()">
                 <button class="btn btn-primary" onclick="searchDatabase()">Hae tiedot</button>
-                <button class="btn" style="background:#334155; color:white;" onclick="document.getElementById('search-query').value=''; searchDatabase();">Näytä kaikki</button>
+                <button class="btn" onclick="document.getElementById('search-query').value=''; searchDatabase();">Näytä kaikki</button>
             </div>
 
             <div style="overflow-x:auto;">
@@ -259,7 +240,7 @@
         </div>
     </div>
 
-  <!-- VAIHE 4: TYÖNJOHDON RAPORTTIKONEISTO (ERP vs. LAADUNVALVONTA) -->
+    <!-- VAIHE 4: TYÖNJOHDON RAPORTTIKONEISTO (ERP vs. LAADUNVALVONTA) -->
     <div id="view-report" class="view">
         <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:0.5rem; margin-bottom:0.8rem;">
@@ -296,17 +277,14 @@
             </div>
         </div>
     </div>
-    
 
 </div>
 
 <script>
-    // ==========================================
-    // 1. ASETUKSET: LISÄÄ OMAT SUPABASE-AVAIMET
-    // ==========================================
-    const SUPABASE_URL = 'https://ihmldjbkbyneplzxwydo.supabase.co';
+    const SUPABASE_URL = 'https://supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_6h3nCLYqNPa9OqAGm85QFw_-buGBfqz';
-        async function sbFetch(path, options = {}) {
+
+    async function sbFetch(path, options = {}) {
         const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
             ...options,
             headers: {
@@ -323,6 +301,9 @@
 
     let currentWorkOrder = null;
     let currentSpecs = [];
+    let currentHistoryMode = 'wo';
+    let allActiveOrders = [];
+    let selectedMachineGroup = 'ALL';
 
     const mSelect = document.getElementById('machine-select');
     const machineGroups = [
@@ -341,7 +322,7 @@
         }
     });
 
-        function switchTab(tab, btn) {
+    function switchTab(tab, btn) {
         document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.getElementById('view-' + tab).classList.add('active');
@@ -349,10 +330,6 @@
         if (tab === 'search') searchDatabase();
         if (tab === 'report') loadManagerReport();
     }
-
-
-   
-           let allActiveOrders = [];
 
     function backToStart() {
         document.getElementById('view-measure').classList.remove('active');
@@ -373,47 +350,37 @@
             document.getElementById('active-count').textContent = allActiveOrders.length;
             renderActiveOrders(allActiveOrders);
         } catch (err) {
-            listDiv.innerHTML = `<div style="color:var(--err)">Virhe ladattaessa töitä: ${err.message}</div>`;
+            listDiv.innerHTML = `<tr><td colspan="7" style="color:var(--err)">Virhe ladattaessa töitä: ${err.message}</td></tr>`;
         }
     }
-
-      let selectedMachineGroup = 'ALL';
 
     function setMachineGroup(group, btn) {
         selectedMachineGroup = group;
         document.querySelectorAll('#machine-group-btns button').forEach(b => {
             b.style.background = 'transparent';
-            b.style.color = 'var(--text-muted)';
+            b.style.color = '#475569';
         });
-        btn.style.background = 'var(--accent)';
+        btn.style.background = '#1e293b';
         btn.style.color = 'white';
         filterActiveList();
     }
 
     function filterActiveList() {
         const q = document.getElementById('start-filter').value.trim().toUpperCase();
-        
         const filtered = allActiveOrders.filter(wo => {
             const mId = (wo.machine_id || '').toUpperCase();
-            
-            // 1. Tarkistetaan valittu koneperhe (B, H, I, S tai ALL)
-            if (selectedMachineGroup !== 'ALL' && !mId.startsWith(selectedMachineGroup)) {
-                return false;
-            }
-
-            // 2. Jos tekstikentässä on haku, suodatetaan koneella, työnumerolla tai tuotteella
+            if (selectedMachineGroup !== 'ALL' && !mId.startsWith(selectedMachineGroup)) return false;
             if (!q) return true;
             return mId.includes(q) ||
                 (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
                 (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
                 (wo.product_name && wo.product_name.toUpperCase().includes(q));
         });
-
         document.getElementById('active-count').textContent = filtered.length;
         renderActiveOrders(filtered);
     }
 
-   function renderActiveOrders(list) {
+    function renderActiveOrders(list) {
         const tbody = document.getElementById('active-jobs-list');
         if (!list || list.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia työmääräimiä.</td></tr>';
@@ -423,8 +390,6 @@
         list.forEach(wo => {
             const tr = document.createElement('tr');
             tr.style.cursor = 'pointer';
-            tr.onmouseenter = () => tr.style.background = '#f1f5f9';
-            tr.onmouseleave = () => tr.style.background = '';
             tr.innerHTML = `
                 <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${wo.machine_id || '-'}</td>
                 <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${wo.work_order_id}</td>
@@ -440,9 +405,7 @@
     }
 
     loadActiveWorkOrders();
-
-    
-        let currentHistoryMode = 'wo';
+    // ASETUSTARKASTUKSET (DEMO-LIITTEET)
     let setupAttachments = {
         'TM12345': { operator: 'Matti Meikäläinen (#104)', time: 'Eilen klo 14:10', fileName: 'TM12345_asetustarkastus.pdf', url: null },
         'TM12347': { operator: 'Teppo Testaaja (#112)', time: 'Tänään klo 06:15', fileName: 'TM12347_asetustarkastus.pdf', url: null },
@@ -488,7 +451,8 @@
             alert(`Asetustarkastuksen liite (Demo):\n\nTiedosto: ${info.fileName}\nTarkastaja: ${info.operator}\nAika: ${info.time}\n\n(Tuotantoversiossa avaa skannatun piirustuksen/PDF:n palvelimelta.)`);
         }
     }
-  async function updateClaimBar() {
+
+    async function updateClaimBar() {
         const bar = document.getElementById('claim-alert-bar');
         if (!currentWorkOrder) { bar.style.display = 'none'; return; }
 
@@ -513,9 +477,8 @@
         if (!currentWorkOrder) return;
         alert(`Tarkastusohjekuva (Demo – ${currentWorkOrder.product_code}):\n\n• Mittaa ulkohalkaisija mikrometrillä kahdesta ristikkäisestä suunnasta.\n• Tarkasta sisämitta tulkilla tai kolmipistemikrometrillä.\n\n(Tuotantoversiossa avaa valokuvan/piirustuksen verkkolevyltä.)`);
     }
+
     async function openWorkOrder(wo) {
-         updateSetupBar();
-        updateClaimBar();
         currentWorkOrder = wo;
         currentHistoryMode = 'wo';
         document.getElementById('view-start').classList.remove('active');
@@ -534,12 +497,14 @@
         }
         
         updateSetupBar();
+        updateClaimBar();
+
         const specs = await sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*');
         currentSpecs = specs || [];
 
         let headHtml = `
             <tr>
-                <th>Aika & Tyyppi</th>
+                <th>Aika</th>
                 <th>Työ / Kone / Tekijä</th>
         `;
         currentSpecs.forEach(s => {
@@ -568,7 +533,8 @@
         const num = parseFloat(input.value);
         input.className = (num >= min && num <= max) ? 'm-input valid' : 'm-input invalid';
     }
-       async function loadWorkOrderHistory(mode) {
+
+    async function loadWorkOrderHistory(mode) {
         if (!currentWorkOrder) return;
         currentHistoryMode = mode;
         const tbody = document.getElementById('sheet-body');
@@ -642,10 +608,9 @@
                         }
                     });
 
-                        const noteHtml = row.notes
+                    const noteHtml = row.notes
                         ? `<span style="color:#b45309; font-weight:600;">${row.notes}</span>`
                         : '<span style="color:#94a3b8;">-</span>';
-
 
                     const sortHtml = row.needs_sorting
                         ? `<span class="pill-err">EROTTELU: ${row.sorting_qty || '?'} kpl</span>`
@@ -694,7 +659,7 @@
             await sbFetch('inspections', {
                 method: 'POST',
                 headers: { 'Prefer': 'return=minimal' },
-                 body: JSON.stringify({
+                body: JSON.stringify({
                     work_order_id: currentWorkOrder.work_order_id,
                     product_code: currentWorkOrder.product_code,
                     machine_id: document.getElementById('machine-select').value,
@@ -712,10 +677,9 @@
         } catch (err) {
             alert('Virhe tallennuksessa: ' + err.message);
             btn.disabled = false;
-            btn.textContent = '💾 TALLENNA';
+            btn.textContent = 'TALLENNA';
         }
     }
-
     async function searchDatabase() {
         const tbody = document.getElementById('results-body');
         const q = document.getElementById('search-query').value.trim();
@@ -739,7 +703,7 @@
             data.forEach(row => {
                 const dt = new Date(row.created_at).toLocaleString('fi-FI');
                 const measuresStr = row.measurements.map(m =>
-                    `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
+                    `<span style="color:${m.ok ? '#15803d' : '#b91c1c'}">${m.name}: <b>${m.value}</b></span>`
                 ).join('<br>');
 
                 tbody.innerHTML += `
@@ -760,8 +724,7 @@
         }
     }
 
-       
- async function loadManagerReport() {
+    async function loadManagerReport() {
         const tbody = document.getElementById('report-body');
         const onlyAlerts = document.getElementById('only-alerts-chk').checked;
         tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">Lasketaan raporttia ERP- ja mittauskannasta...</td></tr>';
@@ -793,8 +756,8 @@
 
                 let alerts = [];
                 if (!setupAttachments[wo.work_order_id]) {
-    alerts.push('ASETUSTARKASTUS PUUTTUU');
-}
+                    alerts.push('ASETUSTARKASTUS PUUTTUU');
+                }
                 if (sortingTotal > 0) {
                     alerts.push(`EROTTELUUN: ~${sortingTotal} kpl`);
                 }
@@ -806,7 +769,6 @@
                 if (failedChecks > 0) {
                     alerts.push(`${failedChecks} TOLERANSSIYLITYS(TÄ)`);
                 }
-               
 
                 const hasAlert = alerts.length > 0;
                 if (onlyAlerts && !hasAlert) return;
@@ -851,5 +813,4 @@
 </script>
 </body>
 </html>
-
 
