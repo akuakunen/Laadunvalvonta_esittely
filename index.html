@@ -358,6 +358,7 @@
                 </div>
             `;
         });
+         loadWorkOrderHistory('wo');
     }
 
     function checkTol(idx, min, max, val) {
@@ -365,6 +366,62 @@
         if (val === '') { row.className = 'measure-row'; return; }
         const num = parseFloat(val);
         row.className = (num >= min && num <= max) ? 'measure-row valid' : 'measure-row invalid';
+    }
+    async function loadWorkOrderHistory(mode) {
+        if (!currentWorkOrder) return;
+        const tbody = document.getElementById('wo-history-body');
+        const tag = document.getElementById('history-title-tag');
+        
+        // Päivitetään nappien värit
+        document.getElementById('btn-hist-wo').style.background = mode === 'wo' ? 'var(--accent)' : '#334155';
+        document.getElementById('btn-hist-prod').style.background = mode === 'prod' ? 'var(--accent)' : '#334155';
+
+        tbody.innerHTML = '<tr><td colspan="7">Haetaan tarkastusketjua...</td></tr>';
+
+        try {
+            let path = 'inspections?select=*&order=created_at.desc&limit=50';
+            if (mode === 'wo') {
+                tag.textContent = currentWorkOrder.work_order_id;
+                path += '&work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id);
+            } else {
+                tag.textContent = currentWorkOrder.product_code + ' (kaikki työt)';
+                path += '&product_code=eq.' + encodeURIComponent(currentWorkOrder.product_code);
+            }
+
+            const rows = await sbFetch(path);
+
+            if (!rows || rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei vielä aiempia kirjauksia.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            rows.forEach(row => {
+                const dt = new Date(row.created_at).toLocaleString('fi-FI');
+                const measuresStr = row.measurements.map(m =>
+                    `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
+                ).join('<br>');
+
+                // Korostetaan huomiot, jos niitä on kirjoitettu
+                const noteHtml = row.notes 
+                    ? `<span style="background:rgba(245,158,11,0.15); color:#fbbf24; padding:4px 8px; border-radius:4px; display:inline-block;">⚠️ ${row.notes}</span>` 
+                    : '<span style="color:var(--text-muted);">-</span>';
+
+                tbody.innerHTML += `
+                    <tr style="${!row.is_passed ? 'background:rgba(239,68,68,0.08);' : ''}">
+                        <td>${dt}</td>
+                        <td><b>${row.work_order_id}</b></td>
+                        <td>${row.inspection_type}</td>
+                        <td><b>${row.machine_id}</b> &bull; ${row.operator_name}</td>
+                        <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                        <td>${measuresStr}</td>
+                        <td>${noteHtml}</td>
+                    </tr>
+                `;
+            });
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="7" style="color:var(--err)">Virhe: ${err.message}</td></tr>`;
+        }
     }
 
     async function saveInspection() {
