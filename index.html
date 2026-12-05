@@ -366,12 +366,12 @@
             tr.onmouseenter = () => tr.style.background = '#f1f5f9';
             tr.onmouseleave = () => tr.style.background = '';
             tr.innerHTML = `
-                <td><span style="background:#f1f5f9; color:#0f172a; border:1px solid #94a3b8; font-family:Consolas,monospace; font-weight:700; padding:1px 6px; border-radius:2px; display:inline-block; min-width:38px; text-align:center;">${wo.machine_id || '-'}</span></td>
-                <td style="font-family:Consolas,monospace; font-weight:700;">${wo.work_order_id}</td>
+                <td><span style="background:#f1f5f9; color:#0f172a !important; border:1px solid #94a3b8; font-family:Consolas,monospace; font-weight:700; padding:1px 6px; border-radius:2px; display:inline-block; min-width:38px; text-align:center;">${wo.machine_id || '-'}</span></td>
+                <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${wo.work_order_id}</td>
                 <td style="font-family:Consolas,monospace; font-weight:600; color:#1e293b;">${wo.product_code}</td>
-                <td>${wo.product_name}</td>
-                <td style="color:var(--text-muted);">${wo.customer_name || '-'}</td>
-                <td style="font-family:Consolas,monospace;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
+                <td style="color:#0f172a;">${wo.product_name}</td>
+                <td style="color:#475569;">${wo.customer_name || '-'}</td>
+                <td style="font-family:Consolas,monospace; color:#0f172a;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
                 <td style="text-align:right; font-weight:600; color:#0f172a;">Avaa &raquo;</td>
             `;
             tr.onclick = () => openWorkOrder(wo);
