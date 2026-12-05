@@ -706,8 +706,12 @@
                 const woChecks = (inspections || []).filter(i => i.work_order_id === wo.work_order_id);
                 const actualChecks = woChecks.length;
                 const failedChecks = woChecks.filter(i => !i.is_passed).length;
+                const sortingTotal = woChecks.filter(i => i.needs_sorting).reduce((sum, i) => sum + Number(i.sorting_qty || 0), 0);
 
                 let alerts = [];
+                if (sortingTotal > 0) {
+                    alerts.push(`EROTTELUUN: ~${sortingTotal} kpl`);
+                }
                 if (actualChecks === 0) {
                     alerts.push('EI YHTÄÄN MITTAUSTA');
                 } else if (actualChecks < requiredChecks) {
