@@ -204,6 +204,10 @@
     const SUPABASE_URL = 'https://ihmldjbkbyneplzxwydo.supabase.co/';
     const SUPABASE_ANON_KEY = 'sb_publishable_6h3nCLYqNPa9OqAGm85QFw_-buGBfqz';
     
+   <script>
+    const SUPABASE_URL = 'https://supabase.co';
+    const SUPABASE_ANON_KEY = 'LIITA_OMA_PUBLISHABLE_AVAIN_TAHAN';
+
     async function sbFetch(path, options = {}) {
         const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
             ...options,
@@ -224,7 +228,7 @@
 
     const mSelect = document.getElementById('machine-select');
     for (let i = 1; i <= 65; i++) {
-        let id = 'K-' + String(i).padStart(2, '0');
+        let id = 'K' + i;
         let opt = document.createElement('option');
         opt.value = id;
         opt.textContent = `${id} (Koneistamo)`;
@@ -239,49 +243,95 @@
         if (tab === 'search') searchDatabase();
     }
 
-    async function fetchWorkOrder() {
-        const erpBox = document.getElementById('erp-details');
-        const woId = document.getElementById('wo-input').value.trim().toUpperCase();
-        const specsDiv = document.getElementById('specs-container');
-        
-        erpBox.innerHTML = 'Haetaan ERP-tietoja...';
-        specsDiv.innerHTML = '';
+    function backToStart() {
+        document.getElementById('view-measure').classList.remove('active');
+        document.getElementById('view-start').classList.add('active');
+        document.getElementById('start-results').innerHTML = '';
+        document.getElementById('start-query').value = '';
+        document.getElementById('start-query').focus();
+    }
+
+    function quickSearch(val) {
+        document.getElementById('start-query').value = val;
+        searchWorkOrder();
+    }
+
+    async function searchWorkOrder() {
+        const q = document.getElementById('start-query').value.trim().toUpperCase();
+        const resDiv = document.getElementById('start-results');
+        if (!q) { resDiv.innerHTML = '<span style="color:#f59e0b">Syötä työnumero, kone tai kappalenumero!</span>'; return; }
+
+        resDiv.innerHTML = 'Haetaan tietokannasta (ERP)...';
 
         try {
-            const rows = await sbFetch('work_orders?work_order_id=eq.' + encodeURIComponent(woId) + '&select=*');
-            const wo = rows && rows[0];
+            const filter = `(work_order_id.ilike.*${q}*,machine_id.ilike.${q},product_code.ilike.*${q}*,product_name.ilike.*${q}*)`;
+            const rows = await sbFetch('work_orders?select=*&or=' + encodeURIComponent(filter));
 
-            if (!wo) {
-                erpBox.innerHTML = `<span style="color:var(--err)">Työnumeroa <b>${woId}</b> ei löytynyt!</span>`;
-                currentWorkOrder = null;
+            if (!rows || rows.length === 0) {
+                resDiv.innerHTML = `<div style="color:var(--err); padding:1rem;">Haulla <b>"${q}"</b> ei löytynyt avoimia töitä ERPistä.</div>`;
                 return;
             }
 
-            currentWorkOrder = wo;
-            erpBox.innerHTML = `
-                <div><b>Tuote:</b> ${wo.product_code} – ${wo.product_name}</div>
-                <div><b>Asiakas:</b> ${wo.customer_name || '-'} | <b>Eräkoko:</b> ${wo.batch_size} kpl</div>
-            `;
+            if (rows.length === 1) {
+                openWorkOrder(rows[0]);
+                return;
+            }
 
-            const specs = await sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*');
-            currentSpecs = specs || [];
-            currentSpecs.forEach((s, idx) => {
-                const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
-                const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
-                specsDiv.innerHTML += `
-                    <div class="measure-row" id="mrow-${idx}">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                            <strong>${s.measure_name}</strong>
-                            <span style="color:var(--text-muted); font-size:0.85rem;">Nimellis: ${s.nominal_value} (${min} ... ${max} ${s.unit})</span>
-                        </div>
-                        <input type="number" step="0.001" id="mval-${idx}" placeholder="Syötä mitta (${s.unit})" 
-                               oninput="checkTol(${idx}, ${min}, ${max}, this.value)" style="margin-bottom:0;">
+            resDiv.innerHTML = `<div style="color:var(--text-muted); margin-bottom:8px;">Löytyi ${rows.length} työtä – valitse oikea:</div>`;
+            rows.forEach((wo) => {
+                const div = document.createElement('div');
+                div.className = 'match-item';
+                div.innerHTML = `
+                    <div>
+                        <strong style="font-size:1.1rem; color:var(--accent);">${wo.work_order_id}</strong> &bull; Kone: <b>${wo.machine_id || '-'}</b><br>
+                        <span style="font-size:0.9rem;">${wo.product_code} – ${wo.product_name}</span>
                     </div>
+                    <span style="color:var(--ok); font-weight:bold;">Valitse ➔</span>
                 `;
+                div.onclick = () => openWorkOrder(wo);
+                resDiv.appendChild(div);
             });
         } catch (err) {
-            erpBox.innerHTML = `<span style="color:var(--err)">Yhteysvirhe: ${err.message}</span>`;
+            resDiv.innerHTML = `<span style="color:var(--err)">Virhe: ${err.message}</span>`;
         }
+    }
+    async function openWorkOrder(wo) {
+        currentWorkOrder = wo;
+        document.getElementById('view-start').classList.remove('active');
+        document.getElementById('view-measure').classList.add('active');
+
+        document.getElementById('erp-details').innerHTML = `
+            <div class="erp-field"><span>Työnumero</span><strong>${wo.work_order_id}</strong></div>
+            <div class="erp-field"><span>Kone (ERP)</span><strong>${wo.machine_id || 'Ei määritetty'}</strong></div>
+            <div class="erp-field"><span>Tuotekoodi</span><strong>${wo.product_code}</strong></div>
+            <div class="erp-field"><span>Tuotenumero / Nimike</span><strong>${wo.product_name}</strong></div>
+        `;
+
+        if (wo.machine_id) {
+            document.getElementById('machine-select').value = wo.machine_id;
+        }
+
+        const specsDiv = document.getElementById('specs-container');
+        specsDiv.innerHTML = 'Ladataan mittavaatimuksia...';
+
+        const specs = await sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*');
+        currentSpecs = specs || [];
+        specsDiv.innerHTML = '';
+
+        currentSpecs.forEach((s, idx) => {
+            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+            specsDiv.innerHTML += `
+                <div class="measure-row" id="mrow-${idx}">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                        <strong>${s.measure_name}</strong>
+                        <span style="color:var(--text-muted); font-size:0.85rem;">Nimellis: ${s.nominal_value} (${min} ... ${max} ${s.unit})</span>
+                    </div>
+                    <input type="number" step="0.001" id="mval-${idx}" placeholder="Syötä mitta (${s.unit})" 
+                           oninput="checkTol(${idx}, ${min}, ${max}, this.value)" style="margin-bottom:0;">
+                </div>
+            `;
+        });
     }
 
     function checkTol(idx, min, max, val) {
@@ -292,7 +342,7 @@
     }
 
     async function saveInspection() {
-        if (!currentWorkOrder) { alert('Hae ensin kelvollinen työnumero!'); return; }
+        if (!currentWorkOrder) return;
 
         let allValid = true;
         let measuredData = [];
@@ -333,7 +383,7 @@
 
             alert(allValid ? '✅ Tallennettu tietokantaan!' : '⚠️ Poikkeama tallennettu tietokantaan!');
             document.getElementById('notes-input').value = '';
-            fetchWorkOrder();
+            backToStart();
         } catch (err) {
             alert('Virhe tallennuksessa: ' + err.message);
         } finally {
@@ -385,8 +435,7 @@
             tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${err.message}</td></tr>`;
         }
     }
-
-    fetchWorkOrder();
 </script>
 </body>
 </html>
+
