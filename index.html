@@ -343,7 +343,6 @@
         const specs = await sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*');
         currentSpecs = specs || [];
         specsDiv.innerHTML = '';
-
         currentSpecs.forEach((s, idx) => {
             const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
             const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
@@ -358,21 +357,15 @@
                 </div>
             `;
         });
-         loadWorkOrderHistory('wo');
+
+        loadWorkOrderHistory('wo');
     }
 
-    function checkTol(idx, min, max, val) {
-        const row = document.getElementById(`mrow-${idx}`);
-        if (val === '') { row.className = 'measure-row'; return; }
-        const num = parseFloat(val);
-        row.className = (num >= min && num <= max) ? 'measure-row valid' : 'measure-row invalid';
-    }
     async function loadWorkOrderHistory(mode) {
         if (!currentWorkOrder) return;
         const tbody = document.getElementById('wo-history-body');
         const tag = document.getElementById('history-title-tag');
         
-        // Päivitetään nappien värit
         document.getElementById('btn-hist-wo').style.background = mode === 'wo' ? 'var(--accent)' : '#334155';
         document.getElementById('btn-hist-prod').style.background = mode === 'prod' ? 'var(--accent)' : '#334155';
 
@@ -402,7 +395,6 @@
                     `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
                 ).join('<br>');
 
-                // Korostetaan huomiot, jos niitä on kirjoitettu
                 const noteHtml = row.notes 
                     ? `<span style="background:rgba(245,158,11,0.15); color:#fbbf24; padding:4px 8px; border-radius:4px; display:inline-block;">⚠️ ${row.notes}</span>` 
                     : '<span style="color:var(--text-muted);">-</span>';
@@ -424,100 +416,7 @@
         }
     }
 
-    async function saveInspection() {
-        if (!currentWorkOrder) return;
-
-        let allValid = true;
-        let measuredData = [];
-
-        for (let i = 0; i < currentSpecs.length; i++) {
-            const valStr = document.getElementById(`mval-${i}`).value;
-            if (!valStr) { alert('Täytä kaikki mittakentät!'); return; }
-
-            const val = parseFloat(valStr);
-            const s = currentSpecs[i];
-            const min = Number(s.nominal_value) + Number(s.tol_minus);
-            const max = Number(s.nominal_value) + Number(s.tol_plus);
-            const ok = (val >= min && val <= max);
-            if (!ok) allValid = false;
-
-            measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
-        }
-
-        const btn = document.getElementById('save-btn');
-        btn.disabled = true;
-        btn.textContent = 'Tallennetaan...';
-
-        try {
-            await sbFetch('inspections', {
-                method: 'POST',
-                headers: { 'Prefer': 'return=minimal' },
-                body: JSON.stringify({
-                    work_order_id: currentWorkOrder.work_order_id,
-                    product_code: currentWorkOrder.product_code,
-                    machine_id: document.getElementById('machine-select').value,
-                    operator_name: document.getElementById('operator-select').value,
-                    inspection_type: document.getElementById('type-select').value,
-                    is_passed: allValid,
-                    measurements: measuredData,
-                    notes: document.getElementById('notes-input').value || null
-                })
-            });
-
-            alert(allValid ? '✅ Tallennettu tietokantaan!' : '⚠️ Poikkeama tallennettu tietokantaan!');
-            document.getElementById('notes-input').value = '';
-            backToStart();
-        } catch (err) {
-            alert('Virhe tallennuksessa: ' + err.message);
-        } finally {
-            btn.disabled = false;
-            btn.textContent = '💾 TALLENNA TIETOKANTAAN';
-        }
-    }
-
-    async function searchDatabase() {
-        const tbody = document.getElementById('results-body');
-        const q = document.getElementById('search-query').value.trim();
-        tbody.innerHTML = '<tr><td colspan="8">Haetaan tietokannasta...</td></tr>';
-
-        try {
-            let path = 'inspections?select=*&order=created_at.desc&limit=50';
-            if (q) {
-                const filter = `(work_order_id.ilike.*${q}*,product_code.ilike.*${q}*,machine_id.ilike.*${q}*)`;
-                path += '&or=' + encodeURIComponent(filter);
-            }
-
-            const data = await sbFetch(path);
-
-            if (!data || data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8">Ei hakutuloksia.</td></tr>';
-                return;
-            }
-
-            tbody.innerHTML = '';
-            data.forEach(row => {
-                const dt = new Date(row.created_at).toLocaleString('fi-FI');
-                const measuresStr = row.measurements.map(m =>
-                    `<span style="color:${m.ok ? '#10b981' : '#ef4444'}">${m.name}: <b>${m.value}</b></span>`
-                ).join('<br>');
-
-                tbody.innerHTML += `
-                    <tr>
-                        <td>${dt}</td>
-                        <td><b>${row.work_order_id}</b></td>
-                        <td>${row.product_code}</td>
-                        <td>${row.machine_id}</td>
-                        <td>${row.operator_name}</td>
-                        <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
-                        <td>${measuresStr}</td>
-                        <td>${row.notes || '-'}</td>
-                    </tr>
-                `;
-            });
-        } catch (err) {
-            tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${err.message}</td></tr>`;
-        }
-    }
+       
 </script>
 </body>
 </html>
