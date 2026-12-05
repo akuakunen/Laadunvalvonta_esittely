@@ -119,9 +119,10 @@
 
 <header>
     <div class="logo">⚙️ Koneistamo QC <span class="badge">ERP-Haku Demo</span></div>
-    <div class="nav-tabs">
-        <button class="tab-btn active" onclick="switchTab('start', this)">📱 Uusi tarkastus</button>
-        <button class="tab-btn" onclick="switchTab('search', this)">🔍 Hae tietokannasta</button>
+     <div class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab('start', this)">Työjono & Mittaus</button>
+        <button class="tab-btn" onclick="switchTab('search', this)">Mittahistoria (SQL)</button>
+        <button class="tab-btn" onclick="switchTab('report', this)">Työnjohdon raportti</button>
     </div>
 </header>
 
@@ -241,6 +242,45 @@
         </div>
     </div>
 
+  <!-- VAIHE 4: TYÖNJOHDON RAPORTTIKONEISTO (ERP vs. LAADUNVALVONTA) -->
+    <div id="view-report" class="view">
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:0.5rem; margin-bottom:0.8rem;">
+                <div>
+                    <h2 style="border:none; margin:0; padding:0;">Työnjohdon prosessiraportti – ERP-toteuma vs. Tarkastusmäärä</h2>
+                    <span style="color:var(--text-muted); font-size:0.78rem;">Yhdistää ERPin vuorokirjaukset (hyvät/huonot kpl) ja SQL-mittauskannan (vaadittu vs. toteutunut tarkastus)</span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <label style="margin:0; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; gap:4px;">
+                        <input type="checkbox" id="only-alerts-chk" onchange="loadManagerReport()" style="width:auto; margin:0;"> Näytä vain huomiota vaativat
+                    </label>
+                    <button class="btn btn-primary" onclick="loadManagerReport()">Päivitä raportti</button>
+                </div>
+            </div>
+
+            <div style="overflow-x:auto;">
+                <table class="sheet-table">
+                    <thead>
+                        <tr>
+                            <th>Kone</th>
+                            <th>Työnumero</th>
+                            <th>Tuote</th>
+                            <th style="text-align:right;">Hyvät (ERP)</th>
+                            <th style="text-align:right;">Huonot / Hylky</th>
+                            <th style="text-align:right;">Yhteensä ajettu</th>
+                            <th style="text-align:center;">Tarkastettu / Vaatimus</th>
+                            <th>Huomiot & Prosessin hallinta</th>
+                        </tr>
+                    </thead>
+                    <tbody id="report-body">
+                        <tr><td colspan="8" style="color:var(--text-muted);">Ladataan raporttia...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+
 </div>
 
 <script>
@@ -284,13 +324,15 @@
         }
     });
 
-    function switchTab(tab, btn) {
+        function switchTab(tab, btn) {
         document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.getElementById('view-' + tab).classList.add('active');
         btn.classList.add('active');
         if (tab === 'search') searchDatabase();
+        if (tab === 'report') loadManagerReport();
     }
+
 
    
            let allActiveOrders = [];
@@ -613,6 +655,16 @@
             tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${err.message}</td></tr>`;
         }
     }
+
+        function switchTab(tab, btn) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('view-' + tab).classList.add('active');
+        btn.classList.add('active');
+        if (tab === 'search') searchDatabase();
+        if (tab === 'report') loadManagerReport();
+    }
+
 </script>
 </body>
 </html>
