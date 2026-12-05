@@ -353,7 +353,7 @@
         renderActiveOrders(filtered);
     }
 
-    function renderActiveOrders(list) {
+   function renderActiveOrders(list) {
         const tbody = document.getElementById('active-jobs-list');
         if (!list || list.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia työmääräimiä.</td></tr>';
@@ -366,7 +366,7 @@
             tr.onmouseenter = () => tr.style.background = '#f1f5f9';
             tr.onmouseleave = () => tr.style.background = '';
             tr.innerHTML = `
-                <td><span style="background:#f1f5f9; color:#0f172a !important; border:1px solid #94a3b8; font-family:Consolas,monospace; font-weight:700; padding:1px 6px; border-radius:2px; display:inline-block; min-width:38px; text-align:center;">${wo.machine_id || '-'}</span></td>
+                <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${wo.machine_id || '-'}</td>
                 <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${wo.work_order_id}</td>
                 <td style="font-family:Consolas,monospace; font-weight:600; color:#1e293b;">${wo.product_code}</td>
                 <td style="color:#0f172a;">${wo.product_name}</td>
