@@ -40,17 +40,6 @@
                     <input type="text" id="start-filter" placeholder="Kone (esim. S2) tai työ..." oninput="filterActiveList()" style="width:200px; margin:0; padding:5px 8px;">
                 </div>
             </div>
-                        <div id="trend-panel" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #1e293b; padding:0.8rem; margin-bottom:0.8rem; border-radius:2px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.6rem;">
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <strong style="font-size:0.82rem; text-transform:uppercase; color:#0f172a;">📈 Mitan eläminen:</strong>
-                        <div id="trend-measure-btns" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
-                    </div>
-                    <div id="trend-stats-bar" style="display:flex; gap:14px; flex-wrap:wrap; font-family:Consolas,monospace; font-size:0.78rem;"></div>
-                </div>
-                <div id="trend-chart-box" style="width:100%; background:#ffffff; border:1px solid #cbd5e1; padding:6px; border-radius:2px;"></div>
-            </div>
-
             <div style="overflow-x:auto;">
                 <table class="sheet-table" style="cursor:pointer;">
                     <thead>
@@ -71,7 +60,7 @@
             </div>
         </div>
     </div>
-        <div id="view-measure" class="view">
+    <div id="view-measure" class="view">
         <div class="compact-bar">
             <div class="compact-info" id="erp-details"></div>
             <div class="compact-controls">
@@ -104,6 +93,18 @@
                     <button class="btn" id="btn-hist-prod" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
                 </div>
             </div>
+
+            <div id="trend-panel" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #1e293b; padding:0.8rem; margin-bottom:0.8rem; border-radius:2px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.6rem;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <strong style="font-size:0.82rem; text-transform:uppercase; color:#0f172a;">📈 Mitan eläminen:</strong>
+                        <div id="trend-measure-btns" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
+                    </div>
+                    <div id="trend-stats-bar" style="display:flex; gap:14px; flex-wrap:wrap; font-family:Consolas,monospace; font-size:0.78rem;"></div>
+                </div>
+                <div id="trend-chart-box" style="width:100%; background:#ffffff; border:1px solid #cbd5e1; padding:6px; border-radius:2px;"></div>
+            </div>
+
             <div style="overflow-x:auto;">
                 <table class="sheet-table">
                     <thead id="sheet-head"></thead>
@@ -144,7 +145,7 @@
             </div>
         </div>
     </div>
-        <div id="view-search" class="view">
+    <div id="view-search" class="view">
         <div class="card">
             <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
             <div class="search-bar">
@@ -210,7 +211,7 @@
         </div>
     </div>
 </div>
-    <div id="measure-modal" class="modal-backdrop">
+<div id="measure-modal" class="modal-backdrop">
     <div class="modal-window">
         <div class="modal-header">
             <h3 id="modal-title">Uusi mittauskirjaus</h3>
@@ -310,6 +311,3 @@
 <script src="app.js"></script>
 </body>
 </html>
-
-
-
