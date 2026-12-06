@@ -880,21 +880,16 @@ async function loadManagerReport() {
 
             let alerts = [];
             if (!setupAttachments[wo.work_order_id]) {
-                alerts.push('ASETUSTARKASTUS PUUTTUU');
+                alerts.push('Asetustarkastus puuttuu');
             }
             openSortings.forEach(s => {
                 const who = formatOperatorInitials(s.operator_name);
                 const qty = s.sorting_qty ? `~${s.sorting_qty} kpl` : 'arvio avoin';
                 const reason = s.sorting_instruction || s.notes || 'Ei syytä kirjattu';
-                alerts.push(`EROTTELU: ${qty} (Kirjaaja: ${escapeHtml(who)} – Syy: ${escapeHtml(reason)})`);
+                alerts.push(`EROTTELU (${qty}, ${escapeHtml(who)}): ${escapeHtml(reason)}`);
             });
-            if (actualChecks === 0) {
-                alerts.push('EI YHTÄÄN MITTAUSTA');
-            } else if (actualChecks < requiredChecks) {
-                alerts.push(`OTANTAVAJE (${actualChecks}/${requiredChecks} mitattu, väli 1/${interval} kpl)`);
-            }
             if (failedChecks > 0) {
-                alerts.push(`${failedChecks} TOLERANSSIYLITYS(TÄ)`);
+                alerts.push(`${failedChecks} toleranssiylitys(tä)`);
             }
 
             const hasAlert = alerts.length > 0;
@@ -916,9 +911,7 @@ async function loadManagerReport() {
         reportRows.forEach(r => {
             const statusHtml = r.hasAlert
                 ? `<span style="color:#b91c1c; font-weight:700;">${r.alerts.join('<br>')}</span>`
-                : `<span style="color:#15803d; font-weight:700;">HALLINNASSA (Otanta ja mitat OK)</span>`;
-
-            const checkColor = r.actualChecks < r.requiredChecks ? '#b91c1c' : '#15803d';
+                : `<span style="color:#64748b;">-</span>`;
 
             tbody.innerHTML += `
                 <tr style="${r.hasAlert ? 'background:#fef2f2;' : ''}">
@@ -928,7 +921,7 @@ async function loadManagerReport() {
                     <td style="text-align:right; font-family:Consolas,monospace;">${r.goodQty} kpl</td>
                     <td style="text-align:right; font-family:Consolas,monospace; color:${r.scrapQty > 0 ? '#b91c1c' : '#475569'}; font-weight:${r.scrapQty > 0 ? '700' : '400'};">${r.scrapQty} kpl</td>
                     <td style="text-align:right; font-family:Consolas,monospace; font-weight:700;">${r.totalProduced} kpl</td>
-                    <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:${checkColor};">${r.actualChecks} / ${r.requiredChecks} kpl</td>
+                    <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${r.actualChecks} / ${r.requiredChecks} kpl</td>
                     <td>${statusHtml}</td>
                 </tr>
             `;
@@ -936,6 +929,8 @@ async function loadManagerReport() {
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
     }
+}
+
 }
 
 
