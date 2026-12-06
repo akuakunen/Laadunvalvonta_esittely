@@ -9,6 +9,20 @@ function escapeHtml(str) {
     }[m]));
 }
 
+function formatOperatorInitials(raw) {
+    if (!raw) return '-';
+    const s = String(raw).trim();
+    const firstWord = s.split(' ')[0].replace(/[^a-zA-ZäöåÄÖÅ]/g, '');
+    if (firstWord.length >= 2 && firstWord.length <= 4 && firstWord === firstWord.toUpperCase()) {
+        return firstWord;
+    }
+    const words = s.replace(/\(.*?\)/g, '').trim().split(/\s+/);
+    if (words.length >= 2) {
+        return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    return s.slice(0, 3).toUpperCase();
+}
+
 async function sbFetch(path, options = {}) {
     const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
         ...options,
@@ -32,6 +46,7 @@ let allActiveOrders = [];
 let selectedMachineGroup = 'ALL';
 let editingRowId = null;
 let currentSortingMode = 'wo';
+let selectedTrendMeasure = null;
 
 const modalMachineSelect = document.getElementById('modal-machine-select');
 [
@@ -134,11 +149,11 @@ function renderActiveOrders(list) {
 
 loadActiveWorkOrders();
 let setupAttachments = {
-    'TM12345': { operator: 'MM (Matti Meikäläinen)', time: 'Eilen klo 14:10', fileName: 'TM12345_asetustarkastus.pdf', url: null },
-    'TM12347': { operator: 'TT (Teppo Testaaja)', time: 'Tänään klo 06:15', fileName: 'TM12347_asetustarkastus.pdf', url: null },
-    'TM12351': { operator: 'LL (Liisa Laatu)', time: 'Eilen klo 15:00', fileName: 'TM12351_asetustarkastus.pdf', url: null },
-    'TM12360': { operator: 'MM (Matti Meikäläinen)', time: 'Eilen klo 13:45', fileName: 'TM12360_asetustarkastus.pdf', url: null },
-    'TM12371': { operator: 'LL (Liisa Laatu)', time: 'Eilen klo 14:00', fileName: 'TM12371_asetustarkastus.pdf', url: null }
+    'TM12345': { operator: 'MM', time: 'Eilen klo 14:10', fileName: 'TM12345_asetustarkastus.pdf', url: null },
+    'TM12347': { operator: 'TT', time: 'Tänään klo 06:15', fileName: 'TM12347_asetustarkastus.pdf', url: null },
+    'TM12351': { operator: 'LL', time: 'Eilen klo 15:00', fileName: 'TM12351_asetustarkastus.pdf', url: null },
+    'TM12360': { operator: 'MM', time: 'Eilen klo 13:45', fileName: 'TM12360_asetustarkastus.pdf', url: null },
+    'TM12371': { operator: 'LL', time: 'Eilen klo 14:00', fileName: 'TM12371_asetustarkastus.pdf', url: null }
 };
 
 function updateSetupBar() {
@@ -148,10 +163,10 @@ function updateSetupBar() {
     const viewBtn = document.getElementById('btn-view-setup');
 
     if (info) {
-        statusEl.innerHTML = `<span class="pill-ok">LIITETTY</span> &nbsp;<strong>${escapeHtml(info.fileName)}</strong> (${escapeHtml(info.operator)}, ${escapeHtml(info.time)})`;
+        statusEl.innerHTML = `<strong style="color:#15803d;">LIITETTY</strong> &nbsp;<strong>${escapeHtml(info.fileName)}</strong> (${escapeHtml(info.operator)}, ${escapeHtml(info.time)})`;
         viewBtn.style.display = 'inline-block';
     } else {
-        statusEl.innerHTML = `<span class="pill-err">PUUTTUU</span> &nbsp;Ei vielä liitettyä asetustarkastusta`;
+        statusEl.innerHTML = `<strong style="color:#b91c1c;">PUUTTUU</strong> &nbsp;Ei vielä liitettyä asetustarkastusta`;
         viewBtn.style.display = 'none';
     }
 }
@@ -162,10 +177,9 @@ function handleSetupFile(input) {
     const code = prompt('Anna asetustarkastuksen liittäjän kirjainmerkki (esim. MM):', '');
     if (!code || !code.trim()) { input.value = ''; return; }
     const cleanCode = code.trim().toUpperCase();
-    const opLabel = OPERATOR_CODES[cleanCode] ? `${cleanCode} (${OPERATOR_CODES[cleanCode]})` : cleanCode;
 
     setupAttachments[currentWorkOrder.work_order_id] = {
-        operator: opLabel,
+        operator: cleanCode,
         time: new Date().toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' }),
         fileName: file.name,
         url: URL.createObjectURL(file)
@@ -203,22 +217,6 @@ async function updateClaimBar() {
     } catch (err) {
         bar.style.display = 'none';
     }
-}
-
-function formatOperatorInitials(raw) {
-    if (!raw) return '-';
-    const s = String(raw).trim();
-    // Jos muodossa "MM (Matti Meikäläinen)" tai pelkkä "MM"
-    const firstWord = s.split(' ')[0].replace(/[^a-zA-ZäöåÄÖÅ]/g, '');
-    if (firstWord.length >= 2 && firstWord.length <= 4 && firstWord === firstWord.toUpperCase()) {
-        return firstWord;
-    }
-    // Jos vanha nimi esim. "Liisa Laatu (#118)" -> ottaa alkukirjaimet "LL"
-    const words = s.replace(/\(.*?\)/g, '').trim().split(/\s+/);
-    if (words.length >= 2) {
-        return (words[0][0] + words[1][0]).toUpperCase();
-    }
-    return s.slice(0, 3).toUpperCase();
 }
 
 async function openWorkOrder(wo) {
@@ -263,7 +261,7 @@ async function openWorkOrder(wo) {
     });
     headHtml += `
             <th>Huomiot / Poikkeaman syy</th>
-            <th style="width:130px;">Erotteluun</th>
+            <th style="width:120px;">Erotteluun</th>
             <th style="width:95px;">Tila</th>
             <th style="width:80px; text-align:center;">Kirjaaja</th>
             <th style="width:85px; text-align:right;">Toiminto</th>
@@ -274,7 +272,6 @@ async function openWorkOrder(wo) {
     loadWorkOrderHistory('wo');
     loadSortingSignals('wo');
 }
-
 async function loadWorkOrderHistory(mode) {
     if (!currentWorkOrder) return;
     currentHistoryMode = mode;
@@ -353,13 +350,119 @@ async function loadWorkOrderHistory(mode) {
             tbody.appendChild(tr);
         });
 
-        if (typeof renderTrendPanel === 'function') renderTrendPanel();
+        renderTrendPanel();
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 7}" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
 
+function renderTrendPanel() {
+    const panel = document.getElementById('trend-panel');
+    const btnsDiv = document.getElementById('trend-measure-btns');
+    const statsDiv = document.getElementById('trend-stats-bar');
+    const chartBox = document.getElementById('trend-chart-box');
+    if (!panel || !currentSpecs || currentSpecs.length === 0) return;
 
+    if (!currentHistoryRows || currentHistoryRows.length === 0) {
+        panel.style.display = 'none';
+        return;
+    }
+
+    panel.style.display = 'block';
+
+    if (!selectedTrendMeasure || !currentSpecs.some(s => s.measure_name === selectedTrendMeasure)) {
+        selectedTrendMeasure = currentSpecs[0].measure_name;
+    }
+
+    btnsDiv.innerHTML = '';
+    currentSpecs.forEach(s => {
+        const active = s.measure_name === selectedTrendMeasure;
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = s.measure_name;
+        btn.style.background = active ? '#1e293b' : '#ffffff';
+        btn.style.color = active ? '#ffffff' : '#0f172a';
+        btn.onclick = () => { selectedTrendMeasure = s.measure_name; renderTrendPanel(); };
+        btnsDiv.appendChild(btn);
+    });
+
+    const spec = currentSpecs.find(s => s.measure_name === selectedTrendMeasure);
+    const nom = Number(spec.nominal_value);
+    const minTol = nom + Number(spec.tol_minus);
+    const maxTol = nom + Number(spec.tol_plus);
+
+    const points = [...currentHistoryRows].reverse().map(row => {
+        const m = (row.measurements || []).find(item => item.name === spec.measure_name);
+        if (!m) return null;
+        return {
+            val: Number(m.value),
+            ok: m.ok,
+            dt: new Date(row.created_at).toLocaleString('fi-FI'),
+            wo: row.work_order_id,
+            op: formatOperatorInitials(row.operator_name)
+        };
+    }).filter(Boolean);
+
+    if (points.length === 0) {
+        statsDiv.innerHTML = '';
+        chartBox.innerHTML = '<div style="padding:12px; color:#64748b;">Ei mittauspisteitä tälle mitalle.</div>';
+        return;
+    }
+
+    const vals = points.map(p => p.val);
+    const minVal = Math.min(...vals);
+    const maxVal = Math.max(...vals);
+    const avgVal = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const latestVal = vals[vals.length - 1];
+    const diffFromNom = latestVal - nom;
+    const diffSign = diffFromNom >= 0 ? '+' : '';
+
+    statsDiv.innerHTML = `
+        <span>Nimellis: <b>${nom.toFixed(3)}</b></span>
+        <span>Keskiarvo: <b>${avgVal.toFixed(3)}</b></span>
+        <span>Min / Max: <b>${minVal.toFixed(3)} .. ${maxVal.toFixed(3)}</b></span>
+        <span>Viimeisin ero: <b style="color:${Math.abs(diffFromNom) > (maxTol - minTol) * 0.4 ? '#b45309' : '#0f172a'}">${diffSign}${diffFromNom.toFixed(3)} ${escapeHtml(spec.unit)}</b></span>
+    `;
+
+    const W = 900, H = 175, padL = 65, padR = 25, padT = 20, padB = 26;
+    const allY = [...vals, minTol, maxTol];
+    const dataMin = Math.min(...allY);
+    const dataMax = Math.max(...allY);
+    const marginY = (dataMax - dataMin) * 0.15 || 0.05;
+    const yLow = dataMin - marginY;
+    const yHigh = dataMax + marginY;
+
+    const toY = v => padT + ((yHigh - v) / (yHigh - yLow)) * (H - padT - padB);
+    const toX = idx => points.length === 1
+        ? (padL + (W - padL - padR) / 2)
+        : padL + (idx / (points.length - 1)) * (W - padL - padR);
+
+    const yMaxLine = toY(maxTol), yMinLine = toY(minTol), yNomLine = toY(nom);
+    const polyPoints = points.map((p, i) => `${toX(i).toFixed(1)},${toY(p.val).toFixed(1)}`).join(' ');
+
+    const circlesHtml = points.map((p, i) => {
+        const cx = toX(i).toFixed(1);
+        const cy = toY(p.val).toFixed(1);
+        const color = p.ok ? '#15803d' : '#b91c1c';
+        return `<circle cx="${cx}" cy="${cy}" r="5" fill="${color}" stroke="#ffffff" stroke-width="1.5"><title>${p.dt} | Työ: ${p.wo} | Arvo: ${p.val} ${spec.unit} | Kirjaaja: ${p.op}</title></circle>`;
+    }).join('');
+
+    chartBox.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:175px; display:block;">
+            <rect x="${padL}" y="${yMaxLine}" width="${W - padL - padR}" height="${Math.max(1, yMinLine - yMaxLine)}" fill="#f0fdf4" opacity="0.7"/>
+            <line x1="${padL}" y1="${yMaxLine}" x2="${W - padR}" y2="${yMaxLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>
+            <text x="${padL - 6}" y="${yMaxLine + 4}" text-anchor="end" fill="#dc2626" font-size="10" font-family="Consolas,monospace" font-weight="bold">${maxTol.toFixed(3)}</text>
+            <line x1="${padL}" y1="${yNomLine}" x2="${W - padR}" y2="${yNomLine}" stroke="#64748b" stroke-width="1" stroke-dasharray="2,3"/>
+            <text x="${padL - 6}" y="${yNomLine + 4}" text-anchor="end" fill="#475569" font-size="10" font-family="Consolas,monospace">${nom.toFixed(3)}</text>
+            <line x1="${padL}" y1="${yMinLine}" x2="${W - padR}" y2="${yMinLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>
+            <text x="${padL - 6}" y="${yMinLine + 4}" text-anchor="end" fill="#dc2626" font-size="10" font-family="Consolas,monospace" font-weight="bold">${minTol.toFixed(3)}</text>
+            <polyline fill="none" stroke="#1e293b" stroke-width="2" points="${polyPoints}"/>
+            ${circlesHtml}
+            <text x="${padL}" y="${H - 6}" fill="#64748b" font-size="10">${points[0].dt}</text>
+            <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#64748b" font-size="10">${points[points.length - 1].dt} (${points.length} mittausta)</text>
+        </svg>
+    `;
+}
 async function loadSortingSignals(mode) {
     if (!currentWorkOrder) return;
     currentSortingMode = mode || currentSortingMode;
@@ -391,8 +494,12 @@ async function loadSortingSignals(mode) {
             const dt = new Date(row.created_at).toLocaleString('fi-FI');
             const isDone = row.sorting_status === 'DONE';
             const scopeLabel = row.sorting_scope === 'FULL_BATCH'
-                ? '<span class="pill-err">KOKO AJETTU SATSI</span>'
-                : '<span style="font-weight:700; color:#991b1b;">Arvioitu erä</span>';
+                ? '<span style="color:#b91c1c; font-weight:700;">Koko ajettu satsi</span>'
+                : '<span style="color:#0f172a; font-weight:600;">Arvioitu erä</span>';
+
+            const statusLabel = isDone
+                ? '<span style="color:#15803d; font-weight:700;">Eroteltu</span>'
+                : '<span style="color:#b91c1c; font-weight:700;">Odottaa erottelua</span>';
 
             const qtyText = row.sorting_qty ? `~${row.sorting_qty} kpl` : 'Arvio avoin';
             const instrText = row.sorting_instruction || row.notes || '-';
@@ -402,11 +509,11 @@ async function loadSortingSignals(mode) {
             tr.innerHTML = `
                 <td>${dt}</td>
                 <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong><br><span style="font-size:0.74rem; color:#475569;">${escapeHtml(row.product_code)}</span></td>
-                <td><strong>${escapeHtml(row.operator_name)}</strong></td>
+                <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>
                 <td>${scopeLabel}</td>
-                <td style="font-family:Consolas,monospace; font-weight:800; color:#991b1b;">${qtyText}</td>
-                <td style="font-weight:600; color:#0f172a;">${escapeHtml(instrText)}</td>
-                <td>${isDone ? '<span class="pill-ok">EROTELTU</span>' : '<span class="pill-err">ODOTTAA EROTTELUA</span>'}</td>
+                <td style="font-family:Consolas,monospace; font-weight:700; color:#b91c1c;">${qtyText}</td>
+                <td style="color:#0f172a;">${escapeHtml(instrText)}</td>
+                <td>${statusLabel}</td>
                 <td style="text-align:right;">
                     ${isDone
                         ? `<button class="btn-edit" onclick="toggleSortingStatus('${row.id}', 'OPEN')">Palauta</button>`
@@ -434,6 +541,7 @@ async function toggleSortingStatus(rowId, newStatus) {
         alert('Virhe tilan päivityksessä: ' + err.message);
     }
 }
+
 let productGuides = {};
 let activeGuideIndex = 0;
 
@@ -508,7 +616,6 @@ function handleGuideUpload(input) {
     renderGuideViewer();
     input.value = '';
 }
-
 function handleInitialsInput(input) {
     input.value = input.value.replace(/[^a-zA-ZäöåÄÖÅ]/g, '').toUpperCase();
     const code = input.value;
@@ -553,7 +660,7 @@ function openMeasureModal(historyRowIndex) {
 
     const initInput = document.getElementById('modal-initials');
     if (isEdit && row.operator_name) {
-        initInput.value = row.operator_name.split(' ')[0];
+        initInput.value = formatOperatorInitials(row.operator_name);
         handleInitialsInput(initInput);
     } else {
         initInput.value = '';
@@ -621,6 +728,7 @@ document.addEventListener('keydown', e => {
         closeMeasureModal();
     }
 });
+
 async function saveModalInspection() {
     if (!currentWorkOrder) return;
 
@@ -630,7 +738,6 @@ async function saveModalInspection() {
         document.getElementById('modal-initials').focus();
         return;
     }
-     const operatorDisplay = code;
 
     let allValid = true;
     let measuredData = [];
@@ -661,7 +768,7 @@ async function saveModalInspection() {
         work_order_id: currentWorkOrder.work_order_id,
         product_code: currentWorkOrder.product_code,
         machine_id: document.getElementById('modal-machine-select').value,
-        operator_name: operatorDisplay,
+        operator_name: code,
         inspection_type: 'Sarjatarkastus',
         is_passed: allValid,
         measurements: measuredData,
@@ -730,8 +837,8 @@ async function searchDatabase() {
                     <td><b>${escapeHtml(row.work_order_id)}</b></td>
                     <td>${escapeHtml(row.product_code)}</td>
                     <td>${escapeHtml(row.machine_id)}</td>
-                    <td><strong>${escapeHtml(row.operator_name)}</strong></td>
-                    <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>
+                    <td>${row.is_passed ? '<span style="color:#15803d; font-weight:700;">OK</span>' : '<span style="color:#b91c1c; font-weight:700;">POIKKEAMA</span>'}</td>
                     <td>${measuresStr}</td>
                     <td>${escapeHtml(row.notes) || '-'}</td>
                 </tr>
@@ -741,7 +848,6 @@ async function searchDatabase() {
         tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
-
 async function loadManagerReport() {
     const tbody = document.getElementById('report-body');
     const onlyAlerts = document.getElementById('only-alerts-chk').checked;
@@ -806,8 +912,8 @@ async function loadManagerReport() {
         tbody.innerHTML = '';
         reportRows.forEach(r => {
             const statusHtml = r.hasAlert
-                ? r.alerts.map(a => `<span class="pill-err" style="margin-right:4px;">${a}</span>`).join('')
-                : `<span class="pill-ok">HALLINNASSA (Otanta ja mitat OK)</span>`;
+                ? `<span style="color:#b91c1c; font-weight:700;">${r.alerts.join(' &bull; ')}</span>`
+                : `<span style="color:#15803d; font-weight:700;">HALLINNASSA (Otanta ja mitat OK)</span>`;
 
             const checkColor = r.actualChecks < r.requiredChecks ? '#b91c1c' : '#15803d';
 
@@ -828,8 +934,4 @@ async function loadManagerReport() {
         tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
-
-
-
-
 
