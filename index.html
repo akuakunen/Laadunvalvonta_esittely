@@ -866,7 +866,90 @@
         const num = parseFloat(input.value);
         input.className = (num >= min && num <= max) ? 'm-input valid' : 'm-input invalid';
     }
+  let currentSortingMode = 'wo';
 
+    function toggleModalSortingFields(isChecked) {
+        const box = document.getElementById('modal-sorting-details');
+        box.style.display = isChecked ? 'flex' : 'none';
+        if (isChecked) {
+            document.getElementById('modal-sorting-qty').focus();
+        }
+    }
+
+    async function loadSortingSignals(mode) {
+        if (!currentWorkOrder) return;
+        currentSortingMode = mode || currentSortingMode;
+        const tbody = document.getElementById('sorting-signal-body');
+
+        document.getElementById('btn-sort-wo').style.background = currentSortingMode === 'wo' ? '#991b1b' : '#ffffff';
+        document.getElementById('btn-sort-wo').style.color = currentSortingMode === 'wo' ? '#ffffff' : '#0f172a';
+        document.getElementById('btn-sort-all').style.background = currentSortingMode === 'all' ? '#991b1b' : '#ffffff';
+        document.getElementById('btn-sort-all').style.color = currentSortingMode === 'all' ? '#ffffff' : '#0f172a';
+
+        tbody.innerHTML = '<tr><td colspan="8" style="color:#7f1d1d;">Haetaan erottelusignaaleja...</td></tr>';
+
+        try {
+            let path = 'inspections?needs_sorting=eq.true&order=created_at.desc&limit=50';
+            if (currentSortingMode === 'wo') {
+                path += '&work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id);
+            } else {
+                path += '&or=(sorting_status.is.null,sorting_status.eq.OPEN)';
+            }
+
+            const rows = await sbFetch(path);
+            if (!rows || rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="color:#475569;">Ei erottelusignaaleja valitulla suodatuksella.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            rows.forEach(row => {
+                const dt = new Date(row.created_at).toLocaleString('fi-FI');
+                const isDone = row.sorting_status === 'DONE';
+                const scopeLabel = row.sorting_scope === 'FULL_BATCH'
+                    ? '<span class="pill-err">KOKO AJETTU SATSI</span>'
+                    : '<span style="font-weight:700; color:#991b1b;">Arvioitu erä</span>';
+
+                const qtyText = row.sorting_qty ? `~${row.sorting_qty} kpl` : 'Arvio avoin';
+                const instrText = row.sorting_instruction || row.notes || '-';
+
+                const tr = document.createElement('tr');
+                tr.style.background = isDone ? '#f8fafc' : '#fef2f2';
+                tr.innerHTML = `
+                    <td>${dt}</td>
+                    <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong><br><span style="font-size:0.74rem; color:#475569;">${escapeHtml(row.product_code)}</span></td>
+                    <td><strong>${escapeHtml(row.operator_name)}</strong></td>
+                    <td>${scopeLabel}</td>
+                    <td style="font-family:Consolas,monospace; font-weight:800; color:#991b1b;">${qtyText}</td>
+                    <td style="font-weight:600; color:#0f172a;">${escapeHtml(instrText)}</td>
+                    <td>${isDone ? '<span class="pill-ok">EROTELTU</span>' : '<span class="pill-err">ODOTTAA EROTTELUA</span>'}</td>
+                    <td style="text-align:right;">
+                        ${isDone
+                            ? `<button class="btn-edit" onclick="toggleSortingStatus('${row.id}', 'OPEN')">Palauta</button>`
+                            : `<button class="btn" style="background:#15803d; color:#fff; border-color:#166534;" onclick="toggleSortingStatus('${row.id}', 'DONE')">✓ Kuittaa erotelluksi</button>`
+                        }
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
+        }
+    }
+
+    async function toggleSortingStatus(rowId, newStatus) {
+        try {
+            await sbFetch('inspections?id=eq.' + encodeURIComponent(rowId), {
+                method: 'PATCH',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify({ sorting_status: newStatus })
+            });
+            loadSortingSignals(currentSortingMode);
+            loadWorkOrderHistory(currentHistoryMode);
+        } catch (err) {
+            alert('Virhe tilan päivityksessä: ' + err.message);
+        }
+    }
     function openMeasureModal(historyRowIndex) {
         if (!currentWorkOrder) return;
         const isEdit = historyRowIndex !== null && historyRowIndex !== undefined;
@@ -916,11 +999,13 @@
         });
 
         document.getElementById('modal-notes').value = row && row.notes ? row.notes : '';
+
         const sortChk = document.getElementById('modal-sorting-chk');
-        const sortQty = document.getElementById('modal-sorting-qty');
         sortChk.checked = Boolean(row && row.needs_sorting);
-        sortQty.disabled = !sortChk.checked;
-        sortQty.value = row && row.sorting_qty ? row.sorting_qty : '';
+        toggleModalSortingFields(sortChk.checked);
+        document.getElementById('modal-sorting-scope').value = (row && row.sorting_scope) ? row.sorting_scope : 'ESTIMATED';
+        document.getElementById('modal-sorting-qty').value = (row && row.sorting_qty) ? row.sorting_qty : '';
+        document.getElementById('modal-sorting-instruction').value = (row && row.sorting_instruction) ? row.sorting_instruction : '';
 
         document.getElementById('modal-edit-warning').textContent = isEdit
             ? 'Muokkaustila: Tallennus päivittää valitun mittausrivin.'
@@ -948,7 +1033,7 @@
             closeMeasureModal();
         }
     });
-            async function saveModalInspection() {
+           async function saveModalInspection() {
         if (!currentWorkOrder) return;
 
         const code = document.getElementById('modal-initials').value.trim().toUpperCase();
@@ -979,6 +1064,7 @@
             measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
         }
 
+        const needsSorting = document.getElementById('modal-sorting-chk').checked;
         const btn = document.getElementById('modal-save-btn');
         btn.disabled = true;
         btn.textContent = 'Tallennetaan...';
@@ -992,8 +1078,11 @@
             is_passed: allValid,
             measurements: measuredData,
             notes: document.getElementById('modal-notes').value.trim() || null,
-            needs_sorting: document.getElementById('modal-sorting-chk').checked,
-            sorting_qty: document.getElementById('modal-sorting-chk').checked ? (parseInt(document.getElementById('modal-sorting-qty').value) || 0) : 0
+            needs_sorting: needsSorting,
+            sorting_qty: needsSorting ? (parseInt(document.getElementById('modal-sorting-qty').value) || 0) : 0,
+            sorting_scope: needsSorting ? document.getElementById('modal-sorting-scope').value : null,
+            sorting_instruction: needsSorting ? (document.getElementById('modal-sorting-instruction').value.trim() || null) : null,
+            sorting_status: needsSorting ? 'OPEN' : null
         };
 
         try {
@@ -1013,6 +1102,7 @@
 
             closeMeasureModal();
             loadWorkOrderHistory(currentHistoryMode);
+            loadSortingSignals(currentSortingMode);
         } catch (err) {
             alert('Virhe tallennuksessa: ' + err.message);
             btn.disabled = false;
