@@ -875,7 +875,6 @@ async function loadManagerReport() {
 
             const woChecks = (inspections || []).filter(i => i.work_order_id === wo.work_order_id);
             const actualChecks = woChecks.length;
-            const failedChecks = woChecks.filter(i => !i.is_passed).length;
             const openSortings = woChecks.filter(i => i.needs_sorting && i.sorting_status !== 'DONE');
 
             let alerts = [];
@@ -884,13 +883,11 @@ async function loadManagerReport() {
             }
             openSortings.forEach(s => {
                 const who = formatOperatorInitials(s.operator_name);
-                const qty = s.sorting_qty ? `~${s.sorting_qty} kpl` : 'arvio avoin';
-                const reason = s.sorting_instruction || s.notes || 'Ei syytä kirjattu';
-                alerts.push(`EROTTELU (${qty}, ${escapeHtml(who)}): ${escapeHtml(reason)}`);
+                const qtyPart = s.sorting_qty ? `, ~${s.sorting_qty} kpl` : '';
+                const reason = (s.sorting_instruction || s.notes || '').trim();
+                const reasonPart = reason ? `: ${escapeHtml(reason)}` : '';
+                alerts.push(`EROTTELU (${escapeHtml(who)}${qtyPart})${reasonPart}`);
             });
-            if (failedChecks > 0) {
-                alerts.push(`${failedChecks} toleranssiylitys(tä)`);
-            }
 
             const hasAlert = alerts.length > 0;
             if (onlyAlerts && !hasAlert) return;
