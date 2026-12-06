@@ -335,16 +335,18 @@ async function loadWorkOrderHistory(mode) {
                 : '<span style="color:#94a3b8;">-</span>';
 
             const sortHtml = row.needs_sorting
-                ? `<span class="pill-err">EROTTELU: ~${row.sorting_qty || '?'} kpl</span>`
+                ? `<span style="color:#b91c1c; font-weight:700;">~${row.sorting_qty || '?'} kpl</span>`
                 : '<span style="color:#94a3b8;">-</span>';
+
+            const statusText = row.is_passed
+                ? `<span style="color:#15803d; font-weight:700;">OK</span>`
+                : `<span style="color:#b91c1c; font-weight:700;">POIKKEAMA</span>`;
 
             cellsHtml += `
                 <td>${noteHtml}</td>
                 <td>${sortHtml}</td>
-                <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
-                <td style="text-align:center;" title="${escapeHtml(row.operator_name || '')}">
-                    <span style="display:inline-block; background:#f1f5f9; border:1px solid #94a3b8; padding:2px 8px; border-radius:2px; font-family:Consolas,monospace; font-weight:800; font-size:0.82rem; color:#0f172a;">${escapeHtml(initials)}</span>
-                </td>
+                <td>${statusText}</td>
+                <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;" title="${escapeHtml(row.operator_name || '')}">${escapeHtml(initials)}</td>
                 <td style="text-align:right;"><button class="btn-edit" onclick="openMeasureModal(${rIdx})">Muokkaa</button></td>
             `;
             tr.innerHTML = cellsHtml;
