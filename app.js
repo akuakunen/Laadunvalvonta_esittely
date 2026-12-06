@@ -628,7 +628,7 @@ async function saveModalInspection() {
         document.getElementById('modal-initials').focus();
         return;
     }
-    const operatorDisplay = OPERATOR_CODES[code] ? `${code} (${OPERATOR_CODES[code]})` : code;
+     const operatorDisplay = code;
 
     let allValid = true;
     let measuredData = [];
