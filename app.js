@@ -931,7 +931,7 @@ async function loadManagerReport() {
     }
 }
 
-}
+
 
 
 
