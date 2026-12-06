@@ -205,6 +205,22 @@ async function updateClaimBar() {
     }
 }
 
+function formatOperatorInitials(raw) {
+    if (!raw) return '-';
+    const s = String(raw).trim();
+    // Jos muodossa "MM (Matti Meikäläinen)" tai pelkkä "MM"
+    const firstWord = s.split(' ')[0].replace(/[^a-zA-ZäöåÄÖÅ]/g, '');
+    if (firstWord.length >= 2 && firstWord.length <= 4 && firstWord === firstWord.toUpperCase()) {
+        return firstWord;
+    }
+    // Jos vanha nimi esim. "Liisa Laatu (#118)" -> ottaa alkukirjaimet "LL"
+    const words = s.replace(/\(.*?\)/g, '').trim().split(/\s+/);
+    if (words.length >= 2) {
+        return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    return s.slice(0, 3).toUpperCase();
+}
+
 async function openWorkOrder(wo) {
     currentWorkOrder = wo;
     const mBadge = document.getElementById('header-machine-badge');
@@ -233,7 +249,7 @@ async function openWorkOrder(wo) {
     let headHtml = `
         <tr>
             <th>Aika</th>
-            <th>Työ / Kone / Kirjaaja</th>
+            <th>Työ / Kone</th>
     `;
     currentSpecs.forEach(s => {
         const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
@@ -249,6 +265,7 @@ async function openWorkOrder(wo) {
             <th>Huomiot / Poikkeaman syy</th>
             <th style="width:130px;">Erotteluun</th>
             <th style="width:95px;">Tila</th>
+            <th style="width:80px; text-align:center;">Kirjaaja</th>
             <th style="width:85px; text-align:right;">Toiminto</th>
         </tr>
     `;
@@ -257,6 +274,7 @@ async function openWorkOrder(wo) {
     loadWorkOrderHistory('wo');
     loadSortingSignals('wo');
 }
+
 async function loadWorkOrderHistory(mode) {
     if (!currentWorkOrder) return;
     currentHistoryMode = mode;
@@ -268,7 +286,7 @@ async function loadWorkOrderHistory(mode) {
     document.getElementById('btn-hist-prod').style.background = mode === 'prod' ? '#1e293b' : '#ffffff';
     document.getElementById('btn-hist-prod').style.color = mode === 'prod' ? '#ffffff' : '#0f172a';
 
-    tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 6}" style="color:#475569;">Ladataan mittapöytäkirjaa...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 7}" style="color:#475569;">Ladataan mittapöytäkirjaa...</td></tr>`;
 
     try {
         let path = 'inspections?select=*&order=created_at.desc&limit=50';
@@ -284,7 +302,9 @@ async function loadWorkOrderHistory(mode) {
         currentHistoryRows = rows || [];
 
         if (currentHistoryRows.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 6}" style="color:#475569;">Ei vielä kirjattuja mittauksia. Klikkaa yläpuolelta "+ Kirjaa uusi mittaus".</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 7}" style="color:#475569;">Ei vielä kirjattuja mittauksia. Klikkaa yläpuolelta "+ Kirjaa uusi mittaus".</td></tr>`;
+            const panel = document.getElementById('trend-panel');
+            if (panel) panel.style.display = 'none';
             return;
         }
 
@@ -294,9 +314,11 @@ async function loadWorkOrderHistory(mode) {
             const tr = document.createElement('tr');
             if (!row.is_passed || row.needs_sorting) tr.style.background = '#fef2f2';
 
+            const initials = formatOperatorInitials(row.operator_name);
+
             let cellsHtml = `
                 <td>${dt}</td>
-                <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong><br><span style="font-size:0.75rem; font-weight:700; color:#1e293b;">${escapeHtml(row.operator_name)}</span></td>
+                <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong></td>
             `;
 
             currentSpecs.forEach(spec => {
@@ -320,15 +342,21 @@ async function loadWorkOrderHistory(mode) {
                 <td>${noteHtml}</td>
                 <td>${sortHtml}</td>
                 <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                <td style="text-align:center;" title="${escapeHtml(row.operator_name || '')}">
+                    <span style="display:inline-block; background:#f1f5f9; border:1px solid #94a3b8; padding:2px 8px; border-radius:2px; font-family:Consolas,monospace; font-weight:800; font-size:0.82rem; color:#0f172a;">${escapeHtml(initials)}</span>
+                </td>
                 <td style="text-align:right;"><button class="btn-edit" onclick="openMeasureModal(${rIdx})">Muokkaa</button></td>
             `;
             tr.innerHTML = cellsHtml;
             tbody.appendChild(tr);
         });
+
+        if (typeof renderTrendPanel === 'function') renderTrendPanel();
     } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 6}" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 7}" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
+
 
 async function loadSortingSignals(mode) {
     if (!currentWorkOrder) return;
