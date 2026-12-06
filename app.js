@@ -876,15 +876,18 @@ async function loadManagerReport() {
             const woChecks = (inspections || []).filter(i => i.work_order_id === wo.work_order_id);
             const actualChecks = woChecks.length;
             const failedChecks = woChecks.filter(i => !i.is_passed).length;
-            const sortingTotal = woChecks.filter(i => i.needs_sorting && i.sorting_status !== 'DONE').reduce((sum, i) => sum + Number(i.sorting_qty || 0), 0);
+            const openSortings = woChecks.filter(i => i.needs_sorting && i.sorting_status !== 'DONE');
 
             let alerts = [];
             if (!setupAttachments[wo.work_order_id]) {
                 alerts.push('ASETUSTARKASTUS PUUTTUU');
             }
-            if (sortingTotal > 0) {
-                alerts.push(`EROTTELUUN: ~${sortingTotal} kpl`);
-            }
+            openSortings.forEach(s => {
+                const who = formatOperatorInitials(s.operator_name);
+                const qty = s.sorting_qty ? `~${s.sorting_qty} kpl` : 'arvio avoin';
+                const reason = s.sorting_instruction || s.notes || 'Ei syytä kirjattu';
+                alerts.push(`EROTTELU: ${qty} (Kirjaaja: ${escapeHtml(who)} – Syy: ${escapeHtml(reason)})`);
+            });
             if (actualChecks === 0) {
                 alerts.push('EI YHTÄÄN MITTAUSTA');
             } else if (actualChecks < requiredChecks) {
@@ -912,7 +915,7 @@ async function loadManagerReport() {
         tbody.innerHTML = '';
         reportRows.forEach(r => {
             const statusHtml = r.hasAlert
-                ? `<span style="color:#b91c1c; font-weight:700;">${r.alerts.join(' &bull; ')}</span>`
+                ? `<span style="color:#b91c1c; font-weight:700;">${r.alerts.join('<br>')}</span>`
                 : `<span style="color:#15803d; font-weight:700;">HALLINNASSA (Otanta ja mitat OK)</span>`;
 
             const checkColor = r.actualChecks < r.requiredChecks ? '#b91c1c' : '#15803d';
@@ -933,5 +936,7 @@ async function loadManagerReport() {
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
     }
+}
+
 }
 
