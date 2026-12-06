@@ -1,1 +1,805 @@
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[m]));
+}
+
+async function sbFetch(path, options = {}) {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
+        ...options,
+        headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+        }
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+}
+
+let currentWorkOrder = null;
+let currentSpecs = [];
+let currentHistoryMode = 'wo';
+let currentHistoryRows = [];
+let allActiveOrders = [];
+let selectedMachineGroup = 'ALL';
+let editingRowId = null;
+let currentSortingMode = 'wo';
+
+const modalMachineSelect = document.getElementById('modal-machine-select');
+[
+    { prefix: 'B', count: 15 },
+    { prefix: 'H', count: 15 },
+    { prefix: 'I', count: 15 },
+    { prefix: 'S', count: 20 }
+].forEach(g => {
+    for (let i = 1; i <= g.count; i++) {
+        let id = g.prefix + i;
+        let opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = id;
+        modalMachineSelect.appendChild(opt);
+    }
+});
+function switchTab(tab, btn) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('view-' + tab).classList.add('active');
+    btn.classList.add('active');
+    if (tab === 'search') searchDatabase();
+    if (tab === 'report') loadManagerReport();
+}
+
+function backToStart() {
+    document.getElementById('view-measure').classList.remove('active');
+    document.getElementById('view-start').classList.add('active');
+    document.getElementById('start-filter').value = '';
+    loadActiveWorkOrders();
+    document.getElementById('header-machine-badge').style.display = 'none';
+    document.title = 'Koneistamo QC - Laadunvalvonta';
+}
+
+async function loadActiveWorkOrders() {
+    const listDiv = document.getElementById('active-jobs-list');
+    try {
+        const rows = await sbFetch('work_orders?status=eq.ACTIVE&select=*');
+        allActiveOrders = (rows || []).sort((a, b) => {
+            const mA = a.machine_id || 'Z999';
+            const mB = b.machine_id || 'Z999';
+            return mA.localeCompare(mB, 'fi', { numeric: true });
+        });
+        document.getElementById('active-count').textContent = allActiveOrders.length;
+        renderActiveOrders(allActiveOrders);
+    } catch (err) {
+        listDiv.innerHTML = `<tr><td colspan="7" style="color:var(--err)">Virhe ladattaessa töitä: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+function setMachineGroup(group, btn) {
+    selectedMachineGroup = group;
+    document.querySelectorAll('#machine-group-btns button').forEach(b => {
+        b.style.background = 'transparent';
+        b.style.color = '#475569';
+    });
+    btn.style.background = '#1e293b';
+    btn.style.color = 'white';
+    filterActiveList();
+}
+
+function filterActiveList() {
+    const q = document.getElementById('start-filter').value.trim().toUpperCase();
+    const filtered = allActiveOrders.filter(wo => {
+        const mId = (wo.machine_id || '').toUpperCase();
+        if (selectedMachineGroup !== 'ALL' && !mId.startsWith(selectedMachineGroup)) return false;
+        if (!q) return true;
+        return mId.includes(q) ||
+            (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
+            (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
+            (wo.product_name && wo.product_name.toUpperCase().includes(q));
+    });
+    document.getElementById('active-count').textContent = filtered.length;
+    renderActiveOrders(filtered);
+}
+
+function renderActiveOrders(list) {
+    const tbody = document.getElementById('active-jobs-list');
+    if (!list || list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia työmääräimiä.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = '';
+    list.forEach(wo => {
+        const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
+        tr.innerHTML = `
+            <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${escapeHtml(wo.machine_id || '-')}</td>
+            <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${escapeHtml(wo.work_order_id)}</td>
+            <td style="font-family:Consolas,monospace; font-weight:600; color:#1e293b;">${escapeHtml(wo.product_code)}</td>
+            <td style="color:#0f172a;">${escapeHtml(wo.product_name)}</td>
+            <td style="color:#475569;">${escapeHtml(wo.customer_name || '-')}</td>
+            <td style="font-family:Consolas,monospace; color:#0f172a;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
+            <td style="text-align:right; font-weight:600; color:#0f172a;">Avaa &raquo;</td>
+        `;
+        tr.onclick = () => openWorkOrder(wo);
+        tbody.appendChild(tr);
+    });
+}
+
+loadActiveWorkOrders();
+let setupAttachments = {
+    'TM12345': { operator: 'MM (Matti Meikäläinen)', time: 'Eilen klo 14:10', fileName: 'TM12345_asetustarkastus.pdf', url: null },
+    'TM12347': { operator: 'TT (Teppo Testaaja)', time: 'Tänään klo 06:15', fileName: 'TM12347_asetustarkastus.pdf', url: null },
+    'TM12351': { operator: 'LL (Liisa Laatu)', time: 'Eilen klo 15:00', fileName: 'TM12351_asetustarkastus.pdf', url: null },
+    'TM12360': { operator: 'MM (Matti Meikäläinen)', time: 'Eilen klo 13:45', fileName: 'TM12360_asetustarkastus.pdf', url: null },
+    'TM12371': { operator: 'LL (Liisa Laatu)', time: 'Eilen klo 14:00', fileName: 'TM12371_asetustarkastus.pdf', url: null }
+};
+
+function updateSetupBar() {
+    if (!currentWorkOrder) return;
+    const info = setupAttachments[currentWorkOrder.work_order_id];
+    const statusEl = document.getElementById('setup-status-text');
+    const viewBtn = document.getElementById('btn-view-setup');
+
+    if (info) {
+        statusEl.innerHTML = `<span class="pill-ok">LIITETTY</span> &nbsp;<strong>${escapeHtml(info.fileName)}</strong> (${escapeHtml(info.operator)}, ${escapeHtml(info.time)})`;
+        viewBtn.style.display = 'inline-block';
+    } else {
+        statusEl.innerHTML = `<span class="pill-err">PUUTTUU</span> &nbsp;Ei vielä liitettyä asetustarkastusta`;
+        viewBtn.style.display = 'none';
+    }
+}
+
+function handleSetupFile(input) {
+    if (!input.files || !input.files[0] || !currentWorkOrder) return;
+    const file = input.files[0];
+    const code = prompt('Anna asetustarkastuksen liittäjän kirjainmerkki (esim. MM):', '');
+    if (!code || !code.trim()) { input.value = ''; return; }
+    const cleanCode = code.trim().toUpperCase();
+    const opLabel = OPERATOR_CODES[cleanCode] ? `${cleanCode} (${OPERATOR_CODES[cleanCode]})` : cleanCode;
+
+    setupAttachments[currentWorkOrder.work_order_id] = {
+        operator: opLabel,
+        time: new Date().toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' }),
+        fileName: file.name,
+        url: URL.createObjectURL(file)
+    };
+    updateSetupBar();
+    input.value = '';
+}
+
+function viewSetupAttachment() {
+    const info = setupAttachments[currentWorkOrder.work_order_id];
+    if (!info) return;
+    if (info.url) {
+        window.open(info.url, '_blank');
+    } else {
+        alert(`Asetustarkastuksen liite (Demo):\n\nTiedosto: ${info.fileName}\nTarkastaja: ${info.operator}\nAika: ${info.time}\n\n(Tuotantoversiossa avaa skannatun piirustuksen/PDF:n verkkolevyltä.)`);
+    }
+}
+
+async function updateClaimBar() {
+    const bar = document.getElementById('claim-alert-bar');
+    if (!currentWorkOrder) { bar.style.display = 'none'; return; }
+
+    try {
+        const claims = await sbFetch('erp_claims?product_code=eq.' + encodeURIComponent(currentWorkOrder.product_code) + '&order=claim_date.desc');
+        if (claims && claims.length > 0) {
+            const listHtml = claims.map(c => {
+                const dt = new Date(c.claim_date).toLocaleDateString('fi-FI');
+                return `<div>&bull; <strong>${escapeHtml(c.claim_number)} (${dt}):</strong> ${escapeHtml(c.description)}</div>`;
+            }).join('');
+            bar.innerHTML = `<div style="font-weight:700; margin-bottom:2px;">HUOMIO – TUOTTEELLA AIEMPIA REKLAMAATIOITA ERPISSÄ (${claims.length} kpl):</div>${listHtml}`;
+            bar.style.display = 'block';
+        } else {
+            bar.style.display = 'none';
+        }
+    } catch (err) {
+        bar.style.display = 'none';
+    }
+}
+
+async function openWorkOrder(wo) {
+    currentWorkOrder = wo;
+    const mBadge = document.getElementById('header-machine-badge');
+    mBadge.textContent = wo.machine_id || '-';
+    mBadge.style.display = 'inline-block';
+    document.title = `${wo.machine_id || 'QC'} | ${wo.work_order_id} – Koneistamo QC`;
+
+    currentHistoryMode = 'wo';
+    document.getElementById('view-start').classList.remove('active');
+    document.getElementById('view-measure').classList.add('active');
+
+    document.getElementById('erp-details').innerHTML = `
+        <div><span>Työnumero</span><strong>${escapeHtml(wo.work_order_id)}</strong></div>
+        <div><span>Kone (ERP)</span><strong>${escapeHtml(wo.machine_id || '-')}</strong></div>
+        <div><span>Tuotekoodi</span><strong>${escapeHtml(wo.product_code)}</strong></div>
+        <div><span>Nimike</span><strong>${escapeHtml(wo.product_name)}</strong></div>
+        <div><span>Eräkoko</span><strong>${wo.batch_size || '-'} kpl</strong></div>
+    `;
+
+    updateSetupBar();
+    updateClaimBar();
+
+    const specs = await sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*');
+    currentSpecs = specs || [];
+
+    let headHtml = `
+        <tr>
+            <th>Aika</th>
+            <th>Työ / Kone / Kirjaaja</th>
+    `;
+    currentSpecs.forEach(s => {
+        const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+        const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+        headHtml += `
+            <th>
+                ${escapeHtml(s.measure_name)}
+                <span class="th-tol">${s.nominal_value} (${min}..${max} ${escapeHtml(s.unit)})</span>
+            </th>
+        `;
+    });
+    headHtml += `
+            <th>Huomiot / Poikkeaman syy</th>
+            <th style="width:130px;">Erotteluun</th>
+            <th style="width:95px;">Tila</th>
+            <th style="width:85px; text-align:right;">Toiminto</th>
+        </tr>
+    `;
+    document.getElementById('sheet-head').innerHTML = headHtml;
+
+    loadWorkOrderHistory('wo');
+    loadSortingSignals('wo');
+}
+async function loadWorkOrderHistory(mode) {
+    if (!currentWorkOrder) return;
+    currentHistoryMode = mode;
+    const tbody = document.getElementById('sheet-body');
+    const tag = document.getElementById('history-title-tag');
+
+    document.getElementById('btn-hist-wo').style.background = mode === 'wo' ? '#1e293b' : '#ffffff';
+    document.getElementById('btn-hist-wo').style.color = mode === 'wo' ? '#ffffff' : '#0f172a';
+    document.getElementById('btn-hist-prod').style.background = mode === 'prod' ? '#1e293b' : '#ffffff';
+    document.getElementById('btn-hist-prod').style.color = mode === 'prod' ? '#ffffff' : '#0f172a';
+
+    tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 6}" style="color:#475569;">Ladataan mittapöytäkirjaa...</td></tr>`;
+
+    try {
+        let path = 'inspections?select=*&order=created_at.desc&limit=50';
+        if (mode === 'wo') {
+            tag.textContent = currentWorkOrder.work_order_id;
+            path += '&work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id);
+        } else {
+            tag.textContent = currentWorkOrder.product_code + ' (kaikki työt)';
+            path += '&product_code=eq.' + encodeURIComponent(currentWorkOrder.product_code);
+        }
+
+        const rows = await sbFetch(path);
+        currentHistoryRows = rows || [];
+
+        if (currentHistoryRows.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 6}" style="color:#475569;">Ei vielä kirjattuja mittauksia. Klikkaa yläpuolelta "+ Kirjaa uusi mittaus".</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = '';
+        currentHistoryRows.forEach((row, rIdx) => {
+            const dt = new Date(row.created_at).toLocaleString('fi-FI');
+            const tr = document.createElement('tr');
+            if (!row.is_passed || row.needs_sorting) tr.style.background = '#fef2f2';
+
+            let cellsHtml = `
+                <td>${dt}</td>
+                <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong><br><span style="font-size:0.75rem; font-weight:700; color:#1e293b;">${escapeHtml(row.operator_name)}</span></td>
+            `;
+
+            currentSpecs.forEach(spec => {
+                const found = (row.measurements || []).find(m => m.name === spec.measure_name);
+                if (found) {
+                    cellsHtml += `<td style="font-family:Consolas,monospace; font-weight:700; color:${found.ok ? '#15803d' : '#b91c1c'};">${found.value} <span style="font-weight:normal; font-size:0.74rem; color:#475569;">${escapeHtml(found.unit)}</span></td>`;
+                } else {
+                    cellsHtml += `<td style="color:#64748b;">-</td>`;
+                }
+            });
+
+            const noteHtml = row.notes
+                ? `<span style="color:#b45309; font-weight:600;">${escapeHtml(row.notes)}</span>`
+                : '<span style="color:#94a3b8;">-</span>';
+
+            const sortHtml = row.needs_sorting
+                ? `<span class="pill-err">EROTTELU: ~${row.sorting_qty || '?'} kpl</span>`
+                : '<span style="color:#94a3b8;">-</span>';
+
+            cellsHtml += `
+                <td>${noteHtml}</td>
+                <td>${sortHtml}</td>
+                <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                <td style="text-align:right;"><button class="btn-edit" onclick="openMeasureModal(${rIdx})">Muokkaa</button></td>
+            `;
+            tr.innerHTML = cellsHtml;
+            tbody.appendChild(tr);
+        });
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 6}" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+async function loadSortingSignals(mode) {
+    if (!currentWorkOrder) return;
+    currentSortingMode = mode || currentSortingMode;
+    const tbody = document.getElementById('sorting-signal-body');
+
+    document.getElementById('btn-sort-wo').style.background = currentSortingMode === 'wo' ? '#991b1b' : '#ffffff';
+    document.getElementById('btn-sort-wo').style.color = currentSortingMode === 'wo' ? '#ffffff' : '#0f172a';
+    document.getElementById('btn-sort-all').style.background = currentSortingMode === 'all' ? '#991b1b' : '#ffffff';
+    document.getElementById('btn-sort-all').style.color = currentSortingMode === 'all' ? '#ffffff' : '#0f172a';
+
+    tbody.innerHTML = '<tr><td colspan="8" style="color:#7f1d1d;">Haetaan erottelusignaaleja...</td></tr>';
+
+    try {
+        let path = 'inspections?needs_sorting=eq.true&order=created_at.desc&limit=50';
+        if (currentSortingMode === 'wo') {
+            path += '&work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id);
+        } else {
+            path += '&or=(sorting_status.is.null,sorting_status.eq.OPEN)';
+        }
+
+        const rows = await sbFetch(path);
+        if (!rows || rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" style="color:#475569;">Ei erottelusignaaleja valitulla suodatuksella.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = '';
+        rows.forEach(row => {
+            const dt = new Date(row.created_at).toLocaleString('fi-FI');
+            const isDone = row.sorting_status === 'DONE';
+            const scopeLabel = row.sorting_scope === 'FULL_BATCH'
+                ? '<span class="pill-err">KOKO AJETTU SATSI</span>'
+                : '<span style="font-weight:700; color:#991b1b;">Arvioitu erä</span>';
+
+            const qtyText = row.sorting_qty ? `~${row.sorting_qty} kpl` : 'Arvio avoin';
+            const instrText = row.sorting_instruction || row.notes || '-';
+
+            const tr = document.createElement('tr');
+            tr.style.background = isDone ? '#f8fafc' : '#fef2f2';
+            tr.innerHTML = `
+                <td>${dt}</td>
+                <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong><br><span style="font-size:0.74rem; color:#475569;">${escapeHtml(row.product_code)}</span></td>
+                <td><strong>${escapeHtml(row.operator_name)}</strong></td>
+                <td>${scopeLabel}</td>
+                <td style="font-family:Consolas,monospace; font-weight:800; color:#991b1b;">${qtyText}</td>
+                <td style="font-weight:600; color:#0f172a;">${escapeHtml(instrText)}</td>
+                <td>${isDone ? '<span class="pill-ok">EROTELTU</span>' : '<span class="pill-err">ODOTTAA EROTTELUA</span>'}</td>
+                <td style="text-align:right;">
+                    ${isDone
+                        ? `<button class="btn-edit" onclick="toggleSortingStatus('${row.id}', 'OPEN')">Palauta</button>`
+                        : `<button class="btn" style="background:#15803d; color:#fff; border-color:#166534;" onclick="toggleSortingStatus('${row.id}', 'DONE')">✓ Kuittaa erotelluksi</button>`
+                    }
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+async function toggleSortingStatus(rowId, newStatus) {
+    try {
+        await sbFetch('inspections?id=eq.' + encodeURIComponent(rowId), {
+            method: 'PATCH',
+            headers: { 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ sorting_status: newStatus })
+        });
+        loadSortingSignals(currentSortingMode);
+        loadWorkOrderHistory(currentHistoryMode);
+    } catch (err) {
+        alert('Virhe tilan päivityksessä: ' + err.message);
+    }
+}
+let productGuides = {};
+let activeGuideIndex = 0;
+
+function getGuidesForCurrentProduct() {
+    if (!currentWorkOrder) return [];
+    const code = currentWorkOrder.product_code;
+    if (!productGuides[code]) {
+        productGuides[code] = [{ title: `Mittausohje (${code})`, type: 'demo', url: null }];
+    }
+    return productGuides[code];
+}
+
+function renderGuideTabs() {
+    const guides = getGuidesForCurrentProduct();
+    const bar = document.getElementById('guide-tabs-bar');
+    bar.innerHTML = '';
+    guides.forEach((g, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'guide-tab' + (idx === activeGuideIndex ? ' active' : '');
+        btn.textContent = g.title;
+        btn.onclick = () => { activeGuideIndex = idx; renderGuideTabs(); renderGuideViewer(); };
+        bar.appendChild(btn);
+    });
+}
+
+function renderGuideViewer() {
+    const guides = getGuidesForCurrentProduct();
+    const viewer = document.getElementById('guide-viewer-area');
+    const g = guides[activeGuideIndex];
+    if (!g) { viewer.innerHTML = ''; return; }
+
+    if (g.type === 'pdf') {
+        viewer.innerHTML = `<iframe src="${g.url}" style="width:100%; height:100%; border:none; background:#fff;"></iframe>`;
+    } else if (g.type === 'image') {
+        viewer.innerHTML = `<img src="${g.url}" alt="${escapeHtml(g.title)}" style="max-width:100%; max-height:100%; object-fit:contain; box-shadow:0 4px 12px rgba(0,0,0,0.15);">`;
+    } else {
+        const specListHtml = currentSpecs.map((s, i) => {
+            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+            return `<li><strong>Mitta ${i + 1} (${escapeHtml(s.measure_name)}):</strong> ${s.nominal_value} ${escapeHtml(s.unit)} (rajat ${min} .. ${max})</li>`;
+        }).join('');
+
+        viewer.innerHTML = `
+            <div style="background:#ffffff; border:1px solid #94a3b8; padding:1.5rem; max-width:560px; width:100%; border-radius:3px; box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+                <div style="font-size:0.75rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Työpiirustus & Mittausohje (Demo)</div>
+                <div style="font-size:1.1rem; font-weight:800; color:#0f172a; margin-bottom:12px; border-bottom:1px solid #cbd5e1; padding-bottom:6px;">${escapeHtml(currentWorkOrder.product_code)} – ${escapeHtml(currentWorkOrder.product_name)}</div>
+                <svg viewBox="0 0 360 150" style="width:100%; background:#f8fafc; border:1px solid #cbd5e1; margin-bottom:12px;">
+                    <rect x="80" y="35" width="200" height="80" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
+                    <line x1="65" y1="75" x2="295" y2="75" stroke="#64748b" stroke-dasharray="6,4"/>
+                    <line x1="80" y1="20" x2="280" y2="20" stroke="#b91c1c" stroke-width="1.5"/>
+                    <text x="180" y="15" text-anchor="middle" fill="#b91c1c" font-size="11" font-weight="bold">MITTA 1</text>
+                    <line x1="300" y1="35" x2="300" y2="115" stroke="#15803d" stroke-width="1.5"/>
+                    <text x="330" y="79" text-anchor="middle" fill="#15803d" font-size="11" font-weight="bold">MITTA 2</text>
+                </svg>
+                <ul style="margin:0 0 12px 1.2rem; padding:0; font-size:0.84rem; line-height:1.6;">${specListHtml}</ul>
+                <div style="font-size:0.76rem; color:#475569; background:#f1f5f9; padding:8px; border-radius:2px;">
+                    Voit tuoda oman <strong>.pdf</strong>- tai <strong>.jpg/.png</strong>-ohjeen tähän näkymään oikean yläkulman <em>"+ Tuo ohje"</em> -napista.
+                </div>
+            </div>
+        `;
+    }
+}
+
+function handleGuideUpload(input) {
+    if (!input.files || !input.files[0] || !currentWorkOrder) return;
+    const file = input.files[0];
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const guides = getGuidesForCurrentProduct();
+    guides.push({ title: file.name, type: isPdf ? 'pdf' : 'image', url: URL.createObjectURL(file) });
+    activeGuideIndex = guides.length - 1;
+    renderGuideTabs();
+    renderGuideViewer();
+    input.value = '';
+}
+
+function handleInitialsInput(input) {
+    input.value = input.value.replace(/[^a-zA-ZäöåÄÖÅ]/g, '').toUpperCase();
+    const code = input.value;
+    const nameEl = document.getElementById('modal-operator-name');
+
+    if (!code) {
+        nameEl.textContent = 'Syötä kirjainmerkki';
+        nameEl.style.color = '#b91c1c';
+    } else if (OPERATOR_CODES[code]) {
+        nameEl.textContent = `${code} – ${OPERATOR_CODES[code]}`;
+        nameEl.style.color = '#15803d';
+    } else {
+        nameEl.textContent = `${code} (Kirjainmerkki OK)`;
+        nameEl.style.color = '#0f172a';
+    }
+}
+
+function checkModalCellTol(min, max, input) {
+    if (input.value === '') { input.className = 'm-input'; return; }
+    const num = parseFloat(input.value);
+    input.className = (num >= min && num <= max) ? 'm-input valid' : 'm-input invalid';
+}
+
+function toggleModalSortingFields(isChecked) {
+    const box = document.getElementById('modal-sorting-details');
+    box.style.display = isChecked ? 'flex' : 'none';
+    if (isChecked) document.getElementById('modal-sorting-qty').focus();
+}
+
+function openMeasureModal(historyRowIndex) {
+    if (!currentWorkOrder) return;
+    const isEdit = historyRowIndex !== null && historyRowIndex !== undefined;
+    const row = isEdit ? currentHistoryRows[historyRowIndex] : null;
+    editingRowId = row ? row.id : null;
+
+    document.getElementById('modal-title').textContent = isEdit
+        ? `Muokkaa mittausta (${new Date(row.created_at).toLocaleString('fi-FI')})`
+        : `Uusi mittauskirjaus – ${currentWorkOrder.work_order_id}`;
+
+    document.getElementById('modal-wo-info').textContent = `${currentWorkOrder.work_order_id} | ${currentWorkOrder.product_code}`;
+    document.getElementById('modal-machine-select').value = (row ? row.machine_id : currentWorkOrder.machine_id) || 'B1';
+
+    const initInput = document.getElementById('modal-initials');
+    if (isEdit && row.operator_name) {
+        initInput.value = row.operator_name.split(' ')[0];
+        handleInitialsInput(initInput);
+    } else {
+        initInput.value = '';
+        handleInitialsInput(initInput);
+    }
+
+    const listDiv = document.getElementById('modal-measures-list');
+    listDiv.innerHTML = '';
+    currentSpecs.forEach((s, idx) => {
+        const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+        const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+        const existing = row && row.measurements ? row.measurements.find(m => m.name === s.measure_name) : null;
+
+        const card = document.createElement('div');
+        card.className = 'measure-card';
+        card.innerHTML = `
+            <div class="measure-card-head">
+                <strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong>
+                <span style="font-family:Consolas,monospace; font-size:0.76rem; color:#475569;">
+                    Nimellis: <b>${s.nominal_value}</b> (${min} .. ${max} ${escapeHtml(s.unit)})
+                </span>
+            </div>
+            <input type="number" step="0.001" id="modal-mval-${idx}" class="m-input" placeholder="${s.nominal_value}"
+                   value="${existing ? existing.value : ''}" oninput="checkModalCellTol(${min}, ${max}, this)">
+        `;
+        listDiv.appendChild(card);
+
+        if (existing) {
+            checkModalCellTol(Number(min), Number(max), card.querySelector('input'));
+        }
+    });
+
+    document.getElementById('modal-notes').value = row && row.notes ? row.notes : '';
+
+    const sortChk = document.getElementById('modal-sorting-chk');
+    sortChk.checked = Boolean(row && row.needs_sorting);
+    toggleModalSortingFields(sortChk.checked);
+    document.getElementById('modal-sorting-scope').value = (row && row.sorting_scope) ? row.sorting_scope : 'ESTIMATED';
+    document.getElementById('modal-sorting-qty').value = (row && row.sorting_qty) ? row.sorting_qty : '';
+    document.getElementById('modal-sorting-instruction').value = (row && row.sorting_instruction) ? row.sorting_instruction : '';
+
+    document.getElementById('modal-edit-warning').textContent = isEdit
+        ? 'Muokkaustila: Tallennus päivittää valitun mittausrivin.'
+        : '';
+
+    const saveBtn = document.getElementById('modal-save-btn');
+    saveBtn.disabled = false;
+    saveBtn.textContent = isEdit ? 'TALLENNA MUUTOKSET' : 'TALLENNA MITTAUS';
+
+    activeGuideIndex = 0;
+    renderGuideTabs();
+    renderGuideViewer();
+
+    document.getElementById('measure-modal').classList.add('open');
+    setTimeout(() => initInput.focus(), 50);
+}
+
+function closeMeasureModal() {
+    document.getElementById('measure-modal').classList.remove('open');
+    editingRowId = null;
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('measure-modal').classList.contains('open')) {
+        closeMeasureModal();
+    }
+});
+async function saveModalInspection() {
+    if (!currentWorkOrder) return;
+
+    const code = document.getElementById('modal-initials').value.trim().toUpperCase();
+    if (!code || code.length < 2) {
+        alert('Syötä kirjaajan kirjainmerkki (vähintään 2 kirjainta) ennen tallennusta!');
+        document.getElementById('modal-initials').focus();
+        return;
+    }
+    const operatorDisplay = OPERATOR_CODES[code] ? `${code} (${OPERATOR_CODES[code]})` : code;
+
+    let allValid = true;
+    let measuredData = [];
+
+    for (let i = 0; i < currentSpecs.length; i++) {
+        const valStr = document.getElementById(`modal-mval-${i}`).value;
+        if (valStr === '') {
+            alert(`Täytä mitta-arvo: ${currentSpecs[i].measure_name}`);
+            document.getElementById(`modal-mval-${i}`).focus();
+            return;
+        }
+        const val = parseFloat(valStr);
+        const s = currentSpecs[i];
+        const min = Number(s.nominal_value) + Number(s.tol_minus);
+        const max = Number(s.nominal_value) + Number(s.tol_plus);
+        const ok = (val >= min && val <= max);
+        if (!ok) allValid = false;
+
+        measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
+    }
+
+    const needsSorting = document.getElementById('modal-sorting-chk').checked;
+    const btn = document.getElementById('modal-save-btn');
+    btn.disabled = true;
+    btn.textContent = 'Tallennetaan...';
+
+    const payload = {
+        work_order_id: currentWorkOrder.work_order_id,
+        product_code: currentWorkOrder.product_code,
+        machine_id: document.getElementById('modal-machine-select').value,
+        operator_name: operatorDisplay,
+        inspection_type: 'Sarjatarkastus',
+        is_passed: allValid,
+        measurements: measuredData,
+        notes: document.getElementById('modal-notes').value.trim() || null,
+        needs_sorting: needsSorting,
+        sorting_qty: needsSorting ? (parseInt(document.getElementById('modal-sorting-qty').value) || 0) : 0,
+        sorting_scope: needsSorting ? document.getElementById('modal-sorting-scope').value : null,
+        sorting_instruction: needsSorting ? (document.getElementById('modal-sorting-instruction').value.trim() || null) : null,
+        sorting_status: needsSorting ? 'OPEN' : null
+    };
+
+    try {
+        if (editingRowId !== null) {
+            await sbFetch('inspections?id=eq.' + encodeURIComponent(editingRowId), {
+                method: 'PATCH',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify(payload)
+            });
+        } else {
+            await sbFetch('inspections', {
+                method: 'POST',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify(payload)
+            });
+        }
+
+        closeMeasureModal();
+        loadWorkOrderHistory(currentHistoryMode);
+        loadSortingSignals(currentSortingMode);
+    } catch (err) {
+        alert('Virhe tallennuksessa: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = editingRowId !== null ? 'TALLENNA MUUTOKSET' : 'TALLENNA MITTAUS';
+    }
+}
+
+async function searchDatabase() {
+    const tbody = document.getElementById('results-body');
+    const q = document.getElementById('search-query').value.trim();
+    tbody.innerHTML = '<tr><td colspan="8">Haetaan tietokannasta...</td></tr>';
+
+    try {
+        let path = 'inspections?select=*&order=created_at.desc&limit=50';
+        if (q) {
+            const filter = `(work_order_id.ilike.*${q}*,product_code.ilike.*${q}*,machine_id.ilike.*${q}*,operator_name.ilike.*${q}*)`;
+            path += '&or=' + encodeURIComponent(filter);
+        }
+
+        const data = await sbFetch(path);
+
+        if (!data || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8">Ei hakutuloksia.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = '';
+        data.forEach(row => {
+            const dt = new Date(row.created_at).toLocaleString('fi-FI');
+            const measuresStr = (row.measurements || []).map(m =>
+                `<span style="color:${m.ok ? '#15803d' : '#b91c1c'}">${escapeHtml(m.name)}: <b>${m.value}</b></span>`
+            ).join('<br>');
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>${dt}</td>
+                    <td><b>${escapeHtml(row.work_order_id)}</b></td>
+                    <td>${escapeHtml(row.product_code)}</td>
+                    <td>${escapeHtml(row.machine_id)}</td>
+                    <td><strong>${escapeHtml(row.operator_name)}</strong></td>
+                    <td>${row.is_passed ? '<span class="pill-ok">OK</span>' : '<span class="pill-err">POIKKEAMA</span>'}</td>
+                    <td>${measuresStr}</td>
+                    <td>${escapeHtml(row.notes) || '-'}</td>
+                </tr>
+            `;
+        });
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+async function loadManagerReport() {
+    const tbody = document.getElementById('report-body');
+    const onlyAlerts = document.getElementById('only-alerts-chk').checked;
+    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">Lasketaan raporttia ERP- ja mittauskannasta...</td></tr>';
+
+    try {
+        const [orders, shiftLogs, inspections] = await Promise.all([
+            sbFetch('work_orders?select=*'),
+            sbFetch('erp_shift_logs?select=*'),
+            sbFetch('inspections?select=*')
+        ]);
+
+        const reportRows = [];
+
+        orders.forEach(wo => {
+            const logs = (shiftLogs || []).filter(l => l.work_order_id === wo.work_order_id);
+            if (logs.length === 0) return;
+
+            const goodQty = logs.reduce((sum, l) => sum + Number(l.qty_good || 0), 0);
+            const scrapQty = logs.reduce((sum, l) => sum + Number(l.qty_scrap || 0), 0);
+            const totalProduced = goodQty + scrapQty;
+
+            const interval = Number(wo.check_interval_pcs || 20);
+            const requiredChecks = Math.max(1, Math.ceil(totalProduced / interval));
+
+            const woChecks = (inspections || []).filter(i => i.work_order_id === wo.work_order_id);
+            const actualChecks = woChecks.length;
+            const failedChecks = woChecks.filter(i => !i.is_passed).length;
+            const sortingTotal = woChecks.filter(i => i.needs_sorting && i.sorting_status !== 'DONE').reduce((sum, i) => sum + Number(i.sorting_qty || 0), 0);
+
+            let alerts = [];
+            if (!setupAttachments[wo.work_order_id]) {
+                alerts.push('ASETUSTARKASTUS PUUTTUU');
+            }
+            if (sortingTotal > 0) {
+                alerts.push(`EROTTELUUN: ~${sortingTotal} kpl`);
+            }
+            if (actualChecks === 0) {
+                alerts.push('EI YHTÄÄN MITTAUSTA');
+            } else if (actualChecks < requiredChecks) {
+                alerts.push(`OTANTAVAJE (${actualChecks}/${requiredChecks} mitattu, väli 1/${interval} kpl)`);
+            }
+            if (failedChecks > 0) {
+                alerts.push(`${failedChecks} TOLERANSSIYLITYS(TÄ)`);
+            }
+
+            const hasAlert = alerts.length > 0;
+            if (onlyAlerts && !hasAlert) return;
+
+            reportRows.push({
+                wo, goodQty, scrapQty, totalProduced, actualChecks, requiredChecks, alerts, hasAlert
+            });
+        });
+
+        reportRows.sort((a, b) => (a.wo.machine_id || 'Z').localeCompare(b.wo.machine_id || 'Z', 'fi', { numeric: true }));
+
+        if (reportRows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">Ei näytettäviä rivejä valitulla suodatuksella.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = '';
+        reportRows.forEach(r => {
+            const statusHtml = r.hasAlert
+                ? r.alerts.map(a => `<span class="pill-err" style="margin-right:4px;">${a}</span>`).join('')
+                : `<span class="pill-ok">HALLINNASSA (Otanta ja mitat OK)</span>`;
+
+            const checkColor = r.actualChecks < r.requiredChecks ? '#b91c1c' : '#15803d';
+
+            tbody.innerHTML += `
+                <tr style="${r.hasAlert ? 'background:#fef2f2;' : ''}">
+                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.machine_id || '-')}</td>
+                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.work_order_id)}</td>
+                    <td><strong>${escapeHtml(r.wo.product_code)}</strong> – ${escapeHtml(r.wo.product_name)}</td>
+                    <td style="text-align:right; font-family:Consolas,monospace;">${r.goodQty} kpl</td>
+                    <td style="text-align:right; font-family:Consolas,monospace; color:${r.scrapQty > 0 ? '#b91c1c' : '#475569'}; font-weight:${r.scrapQty > 0 ? '700' : '400'};">${r.scrapQty} kpl</td>
+                    <td style="text-align:right; font-family:Consolas,monospace; font-weight:700;">${r.totalProduced} kpl</td>
+                    <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:${checkColor};">${r.actualChecks} / ${r.requiredChecks} kpl</td>
+                    <td>${statusHtml}</td>
+                </tr>
+            `;
+        });
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+
+
+
 
