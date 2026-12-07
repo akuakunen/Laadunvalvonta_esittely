@@ -22,7 +22,10 @@ function formatOperatorInitials(raw) {
     }
     return s.slice(0, 3).toUpperCase();
 }
-
+function isCheckSpec(spec) {
+    const u = (spec.unit || '').trim().toUpperCase();
+    return u === 'OK/NOK' || u === 'KYLLÄ/EI' || u === 'BOOL';
+}
 async function sbFetch(path, options = {}) {
     const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
         ...options,
