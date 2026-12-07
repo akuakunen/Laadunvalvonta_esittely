@@ -996,12 +996,13 @@ async function loadManagerReport() {
             if (!setupAttachments[wo.work_order_id]) {
                 alerts.push('Asetustarkastus puuttuu');
             }
-            openSortings.forEach(s => {
+             openSortings.forEach(s => {
+                const caseNo = formatCaseNumber(s.id);
                 const who = formatOperatorInitials(s.operator_name);
                 const qtyPart = s.sorting_qty ? `, ~${s.sorting_qty} kpl` : '';
                 const reason = (s.sorting_instruction || s.notes || '').trim();
                 const reasonPart = reason ? `: ${escapeHtml(reason)}` : '';
-                alerts.push(`EROTTELU (${escapeHtml(who)}${qtyPart})${reasonPart}`);
+                alerts.push(`EROTTELU [${escapeHtml(caseNo)}] (${escapeHtml(who)}${qtyPart})${reasonPart}`);
             });
 
             const hasAlert = alerts.length > 0;
