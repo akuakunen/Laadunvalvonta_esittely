@@ -959,7 +959,15 @@ function toggleReportAck(woId) {
     if (acknowledgedReportAlerts[woId]) {
         delete acknowledgedReportAlerts[woId];
     } else {
+        const raw = prompt('Anna käsittelijän kirjainmerkki (esim. AV):', '');
+        if (!raw) return;
+        const cleanCode = raw.replace(/[^a-zA-ZäöåÄÖÅ]/g, '').toUpperCase();
+        if (cleanCode.length < 2) {
+            alert('Syötä vähintään 2 kirjainta!');
+            return;
+        }
         acknowledgedReportAlerts[woId] = {
+            operator: cleanCode,
             time: new Date().toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
         };
     }
