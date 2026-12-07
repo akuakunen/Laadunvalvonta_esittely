@@ -20,7 +20,6 @@
         <button class="tab-btn" onclick="switchTab('report', this)">Työnjohdon raportti</button>
     </div>
 </header>
-
 <div class="container">
     <div id="view-start" class="view active">
         <div class="card" style="padding: 1.2rem;">
@@ -60,7 +59,7 @@
             </div>
         </div>
     </div>
-    <div id="view-measure" class="view">
+     <div id="view-measure" class="view">
         <div class="compact-bar">
             <div class="compact-info" id="erp-details"></div>
             <div class="compact-controls">
@@ -104,14 +103,14 @@
                 </div>
                 <div id="trend-chart-box" style="width:100%; background:#ffffff; border:1px solid #cbd5e1; padding:6px; border-radius:2px;"></div>
             </div>
-
-            <div style="overflow-x:auto;">
+              <div style="overflow-x:auto;">
                 <table class="sheet-table">
                     <thead id="sheet-head"></thead>
                     <tbody id="sheet-body"></tbody>
                 </table>
             </div>
         </div>
+
         <div class="card" id="sorting-signal-card" style="padding: 1rem; border: 1px solid #fca5a5; border-left: 4px solid #b91c1c; background: #fffafa;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.7rem; border-bottom:1px solid #fecaca; padding-bottom:0.5rem;">
                 <div>
@@ -136,17 +135,14 @@
                             <th>Erotteluohje / Vika</th>
                         </tr>
                     </thead>
-                     <tbody id="sorting-signal-body">
+                    <tbody id="sorting-signal-body">
                         <tr><td colspan="7" style="color:var(--text-muted);">Ei erottelukirjauksia.</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
-
-    <div id="view-search" class="view">
-
-        <div id="view-search" class="view">
+     <div id="view-search" class="view">
         <div class="card">
             <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
             <div class="search-bar" style="align-items:center;">
@@ -161,7 +157,6 @@
                 <button class="btn btn-primary" onclick="searchDatabase()">Hae tiedot</button>
                 <button class="btn" onclick="resetSearchFilters()">Näytä kaikki</button>
             </div>
-
             <div style="overflow-x:auto;">
                 <table>
                     <thead>
@@ -183,8 +178,7 @@
             </div>
         </div>
     </div>
-
-       <div id="view-report" class="view">
+      <div id="view-report" class="view">
         <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:0.5rem; margin-bottom:0.8rem;">
                 <div>
@@ -219,8 +213,7 @@
                 </table>
             </div>
         </div>
-
-        <div class="card" id="report-ack-card" style="display:none; background:#f8fafc; border-color:#cbd5e1;">
+           <div class="card" id="report-ack-card" style="display:none; background:#f8fafc; border-color:#cbd5e1;">
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:0.4rem; margin-bottom:0.7rem;">
                 <div>
                     <h2 style="border:none; margin:0; padding:0; font-size:0.85rem; color:#475569;">✓ Käsitellyt tapahtumat (<span id="ack-count">0</span> kpl)</h2>
@@ -247,11 +240,7 @@
             </div>
         </div>
     </div>
-
-
-
-
-    
+</div>
 <div id="measure-modal" class="modal-backdrop">
     <div class="modal-window">
         <div class="modal-header">
@@ -282,8 +271,7 @@
                 </div>
             </div>
         </div>
-
-        <div class="modal-split">
+          <div class="modal-split">
             <div class="modal-left">
                 <div style="font-weight:700; font-size:0.78rem; text-transform:uppercase; color:#334155; border-bottom:1px solid #cbd5e1; padding-bottom:4px;">
                     1. Syötä mitatut arvot
@@ -325,8 +313,7 @@
                     </div>
                 </div>
             </div>
-
-            <div class="modal-right">
+              <div class="modal-right">
                 <div class="guide-toolbar">
                     <div class="guide-tabs" id="guide-tabs-bar"></div>
                     <div>
