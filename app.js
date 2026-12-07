@@ -837,11 +837,15 @@ async function saveModalInspection() {
                 body: JSON.stringify(payload)
             });
         } else {
-            await sbFetch('inspections', {
+            const inserted = await sbFetch('inspections', {
                 method: 'POST',
-                headers: { 'Prefer': 'return=minimal' },
+                headers: { 'Prefer': 'return=representation' },
                 body: JSON.stringify(payload)
             });
+            if (needsSorting && inserted && inserted[0]) {
+                const caseNo = formatCaseNumber(inserted[0].id);
+                alert(`EROTTELUSIGNAALI TALLENNETTU!\n\nKirjoita lavalappuun tapausnumero:\n👉  ${caseNo}\n\nErottelupiste löytää tällä numerolla tarkat ohjeet.`);
+            }
         }
 
         closeMeasureModal();
