@@ -252,16 +252,26 @@ async function openWorkOrder(wo) {
             <th>Aika</th>
             <th>Työ / Kone</th>
     `;
-    currentSpecs.forEach(s => {
-        const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
-        const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
-        headHtml += `
-            <th>
-                ${escapeHtml(s.measure_name)}
-                <span class="th-tol">${s.nominal_value} (${min}..${max} ${escapeHtml(s.unit)})</span>
-            </th>
-        `;
+        currentSpecs.forEach(s => {
+        if (isCheckSpec(s)) {
+            headHtml += `
+                <th>
+                    ${escapeHtml(s.measure_name)}
+                    <span class="th-tol">Kuittaus (Kyllä / Ei)</span>
+                </th>
+            `;
+        } else {
+            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+            headHtml += `
+                <th>
+                    ${escapeHtml(s.measure_name)}
+                    <span class="th-tol">${s.nominal_value} (${min}..${max} ${escapeHtml(s.unit)})</span>
+                </th>
+            `;
+        }
     });
+
     headHtml += `
             <th>Huomiot / Poikkeaman syy</th>
             <th style="width:120px;">Erotteluun</th>
@@ -321,14 +331,20 @@ async function loadWorkOrderHistory(mode) {
                 <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong></td>
             `;
 
-            currentSpecs.forEach(spec => {
+                       currentSpecs.forEach(spec => {
                 const found = (row.measurements || []).find(m => m.name === spec.measure_name);
                 if (found) {
-                    cellsHtml += `<td style="font-family:Consolas,monospace; font-weight:700; color:${found.ok ? '#15803d' : '#b91c1c'};">${found.value} <span style="font-weight:normal; font-size:0.74rem; color:#475569;">${escapeHtml(found.unit)}</span></td>`;
+                    if (isCheckSpec(spec)) {
+                        const isYes = Number(found.value) === 1 || found.ok;
+                        cellsHtml += `<td style="font-weight:700; color:${isYes ? '#15803d' : '#b91c1c'};">${isYes ? '✓ KYLLÄ' : '✕ EI'}</td>`;
+                    } else {
+                        cellsHtml += `<td style="font-family:Consolas,monospace; font-weight:700; color:${found.ok ? '#15803d' : '#b91c1c'};">${found.value} <span style="font-weight:normal; font-size:0.74rem; color:#475569;">${escapeHtml(found.unit)}</span></td>`;
+                    }
                 } else {
                     cellsHtml += `<td style="color:#64748b;">-</td>`;
                 }
             });
+
 
             const noteHtml = row.notes
                 ? `<span style="color:#b45309; font-weight:600;">${escapeHtml(row.notes)}</span>`
@@ -648,6 +664,29 @@ function toggleModalSortingFields(isChecked) {
     if (isChecked) document.getElementById('modal-sorting-qty').focus();
 }
 
+function selectModalBool(idx, val) {
+    const hiddenInput = document.getElementById(`modal-mval-${idx}`);
+    const btnYes = document.getElementById(`modal-bool-yes-${idx}`);
+    const btnNo = document.getElementById(`modal-bool-no-${idx}`);
+    hiddenInput.value = String(val);
+
+    if (val === 1) {
+        btnYes.style.background = '#15803d';
+        btnYes.style.color = '#ffffff';
+        btnYes.style.borderColor = '#166534';
+        btnNo.style.background = '#ffffff';
+        btnNo.style.color = '#475569';
+        btnNo.style.borderColor = '#cbd5e1';
+    } else {
+        btnNo.style.background = '#b91c1c';
+        btnNo.style.color = '#ffffff';
+        btnNo.style.borderColor = '#991b1b';
+        btnYes.style.background = '#ffffff';
+        btnYes.style.color = '#475569';
+        btnYes.style.borderColor = '#cbd5e1';
+    }
+}
+
 function openMeasureModal(historyRowIndex) {
     if (!currentWorkOrder) return;
     const isEdit = historyRowIndex !== null && historyRowIndex !== undefined;
@@ -673,26 +712,43 @@ function openMeasureModal(historyRowIndex) {
     const listDiv = document.getElementById('modal-measures-list');
     listDiv.innerHTML = '';
     currentSpecs.forEach((s, idx) => {
-        const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
-        const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
         const existing = row && row.measurements ? row.measurements.find(m => m.name === s.measure_name) : null;
-
         const card = document.createElement('div');
         card.className = 'measure-card';
-        card.innerHTML = `
-            <div class="measure-card-head">
-                <strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong>
-                <span style="font-family:Consolas,monospace; font-size:0.76rem; color:#475569;">
-                    Nimellis: <b>${s.nominal_value}</b> (${min} .. ${max} ${escapeHtml(s.unit)})
-                </span>
-            </div>
-            <input type="number" step="0.001" id="modal-mval-${idx}" class="m-input" placeholder="${s.nominal_value}"
-                   value="${existing ? existing.value : ''}" oninput="checkModalCellTol(${min}, ${max}, this)">
-        `;
-        listDiv.appendChild(card);
 
-        if (existing) {
-            checkModalCellTol(Number(min), Number(max), card.querySelector('input'));
+        if (isCheckSpec(s)) {
+            card.innerHTML = `
+                <div class="measure-card-head">
+                    <strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong>
+                    <span style="font-size:0.74rem; color:#475569;">Kuittausvaatimus</span>
+                </div>
+                <input type="hidden" id="modal-mval-${idx}" value="">
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:4px;">
+                    <button type="button" id="modal-bool-yes-${idx}" class="btn" style="padding:8px; font-weight:700; font-size:0.85rem;" onclick="selectModalBool(${idx}, 1)">✓ KYLLÄ (OK)</button>
+                    <button type="button" id="modal-bool-no-${idx}" class="btn" style="padding:8px; font-weight:700; font-size:0.85rem;" onclick="selectModalBool(${idx}, 0)">✕ EI (Poikkeama)</button>
+                </div>
+            `;
+            listDiv.appendChild(card);
+            if (existing) {
+                selectModalBool(idx, Number(existing.value) === 1 || existing.ok ? 1 : 0);
+            }
+        } else {
+            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+            card.innerHTML = `
+                <div class="measure-card-head">
+                    <strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong>
+                    <span style="font-family:Consolas,monospace; font-size:0.76rem; color:#475569;">
+                        Nimellis: <b>${s.nominal_value}</b> (${min} .. ${max} ${escapeHtml(s.unit)})
+                    </span>
+                </div>
+                <input type="number" step="0.001" id="modal-mval-${idx}" class="m-input" placeholder="${s.nominal_value}"
+                       value="${existing ? existing.value : ''}" oninput="checkModalCellTol(${min}, ${max}, this)">
+            `;
+            listDiv.appendChild(card);
+            if (existing) {
+                checkModalCellTol(Number(min), Number(max), card.querySelector('input'));
+            }
         }
     });
 
@@ -746,20 +802,31 @@ async function saveModalInspection() {
     let measuredData = [];
 
     for (let i = 0; i < currentSpecs.length; i++) {
-        const valStr = document.getElementById(`modal-mval-${i}`).value;
-        if (valStr === '') {
-            alert(`Täytä mitta-arvo: ${currentSpecs[i].measure_name}`);
-            document.getElementById(`modal-mval-${i}`).focus();
-            return;
-        }
-        const val = parseFloat(valStr);
         const s = currentSpecs[i];
-        const min = Number(s.nominal_value) + Number(s.tol_minus);
-        const max = Number(s.nominal_value) + Number(s.tol_plus);
-        const ok = (val >= min && val <= max);
-        if (!ok) allValid = false;
+        const valStr = document.getElementById(`modal-mval-${i}`).value;
 
-        measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
+        if (isCheckSpec(s)) {
+            if (valStr === '') {
+                alert(`Kuittaa tarkastuskohta (Kyllä / Ei): ${s.measure_name}`);
+                return;
+            }
+            const val = parseInt(valStr, 10);
+            const ok = (val === 1);
+            if (!ok) allValid = false;
+            measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
+        } else {
+            if (valStr === '') {
+                alert(`Täytä mitta-arvo: ${s.measure_name}`);
+                document.getElementById(`modal-mval-${i}`).focus();
+                return;
+            }
+            const val = parseFloat(valStr);
+            const min = Number(s.nominal_value) + Number(s.tol_minus);
+            const max = Number(s.nominal_value) + Number(s.tol_plus);
+            const ok = (val >= min && val <= max);
+            if (!ok) allValid = false;
+            measuredData.push({ name: s.measure_name, value: val, unit: s.unit, ok: ok });
+        }
     }
 
     const needsSorting = document.getElementById('modal-sorting-chk').checked;
@@ -807,6 +874,7 @@ async function saveModalInspection() {
         btn.textContent = editingRowId !== null ? 'TALLENNA MUUTOKSET' : 'TALLENNA MITTAUS';
     }
 }
+
 
 async function searchDatabase() {
     const tbody = document.getElementById('results-body');
