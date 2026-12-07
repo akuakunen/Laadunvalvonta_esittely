@@ -175,14 +175,14 @@
         </div>
     </div>
 
-    <div id="view-report" class="view">
+       <div id="view-report" class="view">
         <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:0.5rem; margin-bottom:0.8rem;">
                 <div>
                     <h2 style="border:none; margin:0; padding:0;">Työnjohdon prosessiraportti – ERP-toteuma vs. Tarkastusmäärä</h2>
                     <span style="color:var(--text-muted); font-size:0.78rem;">Yhdistää ERPin vuorokirjaukset (hyvät/huonot kpl) ja SQL-mittauskannan (vaadittu vs. toteutunut tarkastus)</span>
                 </div>
-                <div style="display:flex; gap:8px; align-items:center;">
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
                     <label style="margin:0; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; gap:4px;">
                         <input type="checkbox" id="only-alerts-chk" onchange="loadManagerReport()" style="width:auto; margin:0;"> Näytä vain huomiota vaativat
                     </label>
@@ -201,16 +201,48 @@
                             <th style="text-align:right;">Yhteensä ajettu</th>
                             <th style="text-align:center;">Tarkastettu / Vaatimus</th>
                             <th>Huomiot & Prosessin hallinta</th>
+                            <th style="width:155px; text-align:right;">Toiminto</th>
                         </tr>
                     </thead>
                     <tbody id="report-body">
-                        <tr><td colspan="8" style="color:var(--text-muted);">Ladataan raporttia...</td></tr>
+                        <tr><td colspan="9" style="color:var(--text-muted);">Ladataan raporttia...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
+
+        <div class="card" id="report-ack-card" style="display:none; background:#f8fafc; border-color:#cbd5e1;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:0.4rem; margin-bottom:0.7rem;">
+                <div>
+                    <h2 style="border:none; margin:0; padding:0; font-size:0.85rem; color:#475569;">✓ Käsitellyt tapahtumat (<span id="ack-count">0</span> kpl)</h2>
+                    <span style="color:var(--text-muted); font-size:0.74rem;">Työnjohdon kuittaamat huomiot (pysyvät tallessa vertailua varten)</span>
+                </div>
+            </div>
+            <div style="overflow-x:auto;">
+                <table class="sheet-table" style="opacity:0.85;">
+                    <thead>
+                        <tr>
+                            <th>Kone</th>
+                            <th>Työnumero</th>
+                            <th>Tuote</th>
+                            <th style="text-align:right;">Hyvät (ERP)</th>
+                            <th style="text-align:right;">Huonot / Hylky</th>
+                            <th style="text-align:right;">Yhteensä ajettu</th>
+                            <th style="text-align:center;">Tarkastettu / Vaatimus</th>
+                            <th>Käsitelty huomio</th>
+                            <th style="width:155px; text-align:right;">Tila</th>
+                        </tr>
+                    </thead>
+                    <tbody id="report-ack-body"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
-</div>
+
+
+
+
+    
 <div id="measure-modal" class="modal-backdrop">
     <div class="modal-window">
         <div class="modal-header">
