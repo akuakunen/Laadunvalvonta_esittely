@@ -112,39 +112,37 @@
                 </table>
             </div>
         </div>
-
         <div class="card" id="sorting-signal-card" style="padding: 1rem; border: 1px solid #fca5a5; border-left: 4px solid #b91c1c; background: #fffafa;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.7rem; border-bottom:1px solid #fecaca; padding-bottom:0.5rem;">
                 <div>
-                    <h2 style="border:none; margin:0; padding:0; font-size:0.95rem; color:#991b1b;">🚨 Erottelusignaali – Laadunvalvonnan erottelujono</h2>
-                    <span style="font-size:0.76rem; color:#7f1d1d;">Erillinen seuranta erotteluun ohjatuille erille (ei näy ERPissä hylkynä)</span>
+                    <h2 style="border:none; margin:0; padding:0; font-size:0.95rem; color:#991b1b;">🚨 Erotteluun ohjatut erät (Lavalappumerkinnät)</h2>
+                    <span style="font-size:0.76rem; color:#7f1d1d;">Merkitse tapausnumero lavalappuun – erottelupiste näkee ohjeen suoraan numerolla</span>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
                     <button class="btn" id="btn-sort-wo" onclick="loadSortingSignals('wo')" style="background:#991b1b; color:#fff; border-color:#991b1b;">Tämä työnumero</button>
-                    <button class="btn" id="btn-sort-all" onclick="loadSortingSignals('all')">Koko hallin avoimet</button>
+                    <button class="btn" id="btn-sort-all" onclick="loadSortingSignals('all')">Kaikki viimeisimmät</button>
                 </div>
             </div>
             <div style="overflow-x:auto;">
                 <table class="sheet-table">
                     <thead>
                         <tr>
+                            <th style="width:125px;">Tapausnro</th>
                             <th>Aika</th>
                             <th>Kone / Työ / Tuote</th>
                             <th>Lähettäjä</th>
                             <th>Laajuus</th>
                             <th>Arvioitu määrä</th>
                             <th>Erotteluohje / Vika</th>
-                            <th>Tila</th>
-                            <th style="text-align:right;">Toiminto</th>
                         </tr>
                     </thead>
                     <tbody id="sorting-signal-body">
-                        <tr><td colspan="8" style="color:var(--text-muted);">Ei erottelusignaaleja.</td></tr>
+                        <tr><td colspan="7" style="color:var(--text-muted);">Ei erottelukirjauksia.</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
-    </div>
+
         <div id="view-search" class="view">
         <div class="card">
             <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
