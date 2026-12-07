@@ -876,6 +876,30 @@ async function saveModalInspection() {
 }
 
 
+let selectedSearchGroup = 'ALL';
+
+function setSearchMachineGroup(group, btn) {
+    selectedSearchGroup = group;
+    document.querySelectorAll('#search-group-btns button').forEach(b => {
+        b.style.background = 'transparent';
+        b.style.color = '#475569';
+    });
+    btn.style.background = '#1e293b';
+    btn.style.color = 'white';
+    searchDatabase();
+}
+
+function resetSearchFilters() {
+    document.getElementById('search-query').value = '';
+    const allBtn = document.querySelector('#search-group-btns button[data-group="ALL"]');
+    if (allBtn) {
+        setSearchMachineGroup('ALL', allBtn);
+    } else {
+        selectedSearchGroup = 'ALL';
+        searchDatabase();
+    }
+}
+
 async function searchDatabase() {
     const tbody = document.getElementById('results-body');
     const q = document.getElementById('search-query').value.trim();
@@ -883,8 +907,14 @@ async function searchDatabase() {
 
     try {
         let path = 'inspections?select=*&order=created_at.desc&limit=50';
+
+        if (selectedSearchGroup !== 'ALL') {
+            path += '&machine_id=ilike.' + encodeURIComponent(selectedSearchGroup + '*');
+        }
+
         if (q) {
-            const filter = `(work_order_id.ilike.*${q}*,product_code.ilike.*${q}*,machine_id.ilike.*${q}*,operator_name.ilike.*${q}*)`;
+            const safeQ = q.replace(/[(),*]/g, '');
+            const filter = `(work_order_id.ilike.*${safeQ}*,product_code.ilike.*${safeQ}*,machine_id.ilike.*${safeQ}*,operator_name.ilike.*${safeQ}*)`;
             path += '&or=' + encodeURIComponent(filter);
         }
 
@@ -898,9 +928,12 @@ async function searchDatabase() {
         tbody.innerHTML = '';
         data.forEach(row => {
             const dt = new Date(row.created_at).toLocaleString('fi-FI');
-            const measuresStr = (row.measurements || []).map(m =>
-                `<span style="color:${m.ok ? '#15803d' : '#b91c1c'}">${escapeHtml(m.name)}: <b>${m.value}</b></span>`
-            ).join('<br>');
+            const measuresStr = (row.measurements || []).map(m => {
+                const displayVal = isCheckSpec(m)
+                    ? (Number(m.value) === 1 || m.ok ? '✓ KYLLÄ' : '✕ EI')
+                    : m.value;
+                return `<span style="color:${m.ok ? '#15803d' : '#b91c1c'}">${escapeHtml(m.name)}: <b>${displayVal}</b></span>`;
+            }).join('<br>');
 
             tbody.innerHTML += `
                 <tr>
@@ -919,6 +952,7 @@ async function searchDatabase() {
         tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
+
 let acknowledgedReportAlerts = JSON.parse(localStorage.getItem('qc_ack_alerts') || '{}');
 
 function toggleReportAck(woId) {
