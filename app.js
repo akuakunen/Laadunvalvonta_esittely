@@ -46,7 +46,7 @@ let currentSpecs = [];
 let currentHistoryMode = 'wo';
 let currentHistoryRows = [];
 let allActiveOrders = [];
-let selectedMachineGroup = 'ALL';
+let selectedMachineGroups = new Set();
 let editingRowId = null;
 let currentSortingMode = 'wo';
 let selectedTrendMeasure = null;
@@ -101,21 +101,32 @@ async function loadActiveWorkOrders() {
 }
 
 function setMachineGroup(group, btn) {
-    selectedMachineGroup = group;
+    if (group === 'ALL') {
+        selectedMachineGroups.clear();
+    } else {
+        if (selectedMachineGroups.has(group)) {
+            selectedMachineGroups.delete(group);
+        } else {
+            selectedMachineGroups.add(group);
+        }
+    }
+
+    const isAll = selectedMachineGroups.size === 0;
     document.querySelectorAll('#machine-group-btns button').forEach(b => {
-        b.style.background = 'transparent';
-        b.style.color = '#475569';
+        const g = b.getAttribute('data-group');
+        const active = (g === 'ALL' && isAll) || (g !== 'ALL' && selectedMachineGroups.has(g));
+        b.style.background = active ? '#1e293b' : 'transparent';
+        b.style.color = active ? '#ffffff' : '#475569';
     });
-    btn.style.background = '#1e293b';
-    btn.style.color = 'white';
+
     filterActiveList();
 }
 
 function filterActiveList() {
     const q = document.getElementById('start-filter').value.trim().toUpperCase();
     const filtered = allActiveOrders.filter(wo => {
-        const mId = (wo.machine_id || '').toUpperCase();
-        if (selectedMachineGroup !== 'ALL' && !mId.startsWith(selectedMachineGroup)) return false;
+        const mId = (wo.machine_id || '').trim().toUpperCase();
+        if (selectedMachineGroups.size > 0 && !selectedMachineGroups.has(mId.charAt(0))) return false;
         if (!q) return true;
         return mId.includes(q) ||
             (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
@@ -859,28 +870,37 @@ async function saveModalInspection() {
 }
 
 
-let selectedSearchGroup = 'ALL';
+let selectedSearchGroups = new Set();
+
+function updateSearchGroupButtons() {
+    const isAll = selectedSearchGroups.size === 0;
+    document.querySelectorAll('#search-group-btns button').forEach(b => {
+        const g = b.getAttribute('data-group');
+        const active = (g === 'ALL' && isAll) || (g !== 'ALL' && selectedSearchGroups.has(g));
+        b.style.background = active ? '#1e293b' : 'transparent';
+        b.style.color = active ? '#ffffff' : '#475569';
+    });
+}
 
 function setSearchMachineGroup(group, btn) {
-    selectedSearchGroup = group;
-    document.querySelectorAll('#search-group-btns button').forEach(b => {
-        b.style.background = 'transparent';
-        b.style.color = '#475569';
-    });
-    btn.style.background = '#1e293b';
-    btn.style.color = 'white';
+    if (group === 'ALL') {
+        selectedSearchGroups.clear();
+    } else {
+        if (selectedSearchGroups.has(group)) {
+            selectedSearchGroups.delete(group);
+        } else {
+            selectedSearchGroups.add(group);
+        }
+    }
+    updateSearchGroupButtons();
     searchDatabase();
 }
 
 function resetSearchFilters() {
     document.getElementById('search-query').value = '';
-    const allBtn = document.querySelector('#search-group-btns button[data-group="ALL"]');
-    if (allBtn) {
-        setSearchMachineGroup('ALL', allBtn);
-    } else {
-        selectedSearchGroup = 'ALL';
-        searchDatabase();
-    }
+    selectedSearchGroups.clear();
+    updateSearchGroupButtons();
+    searchDatabase();
 }
 
 async function searchDatabase() {
@@ -890,15 +910,22 @@ async function searchDatabase() {
 
     try {
         let path = 'inspections?select=*&order=created_at.desc&limit=50';
+        const andParts = [];
 
-        if (selectedSearchGroup !== 'ALL') {
-            path += '&machine_id=ilike.' + encodeURIComponent(selectedSearchGroup + '*');
+        if (selectedSearchGroups.size > 0) {
+            const groupConds = Array.from(selectedSearchGroups)
+                .map(g => `machine_id.ilike.${g}*`)
+                .join(',');
+            andParts.push(`or(${groupConds})`);
         }
 
         if (q) {
             const safeQ = q.replace(/[(),*]/g, '');
-            const filter = `(work_order_id.ilike.*${safeQ}*,product_code.ilike.*${safeQ}*,machine_id.ilike.*${safeQ}*,operator_name.ilike.*${safeQ}*)`;
-            path += '&or=' + encodeURIComponent(filter);
+            andParts.push(`or(work_order_id.ilike.*${safeQ}*,product_code.ilike.*${safeQ}*,machine_id.ilike.*${safeQ}*,operator_name.ilike.*${safeQ}*)`);
+        }
+
+        if (andParts.length > 0) {
+            path += '&and=' + encodeURIComponent(`(${andParts.join(',')})`);
         }
 
         const data = await sbFetch(path);
