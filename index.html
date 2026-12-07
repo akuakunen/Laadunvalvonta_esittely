@@ -185,12 +185,20 @@
                     <h2 style="border:none; margin:0; padding:0;">Työnjohdon prosessiraportti – ERP-toteuma vs. Tarkastusmäärä</h2>
                     <span style="color:var(--text-muted); font-size:0.78rem;">Yhdistää ERPin vuorokirjaukset (hyvät/huonot kpl) ja SQL-mittauskannan (vaadittu vs. toteutunut tarkastus)</span>
                 </div>
-                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+             <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                    <div id="report-group-btns" style="display:flex; gap:4px; background:#f1f5f9; padding:3px; border-radius:3px; border:1px solid #94a3b8;">
+                        <button class="btn" data-group="ALL" onclick="toggleReportGroup('ALL')" style="padding:4px 10px; background:#1e293b; color:white;">Kaikki</button>
+                        <button class="btn" data-group="B" onclick="toggleReportGroup('B')" style="padding:4px 10px; background:transparent; color:#475569; border:none;">B</button>
+                        <button class="btn" data-group="H" onclick="toggleReportGroup('H')" style="padding:4px 10px; background:transparent; color:#475569; border:none;">H</button>
+                        <button class="btn" data-group="I" onclick="toggleReportGroup('I')" style="padding:4px 10px; background:transparent; color:#475569; border:none;">I</button>
+                        <button class="btn" data-group="S" onclick="toggleReportGroup('S')" style="padding:4px 10px; background:transparent; color:#475569; border:none;">S</button>
+                    </div>
                     <label style="margin:0; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; gap:4px;">
                         <input type="checkbox" id="only-alerts-chk" onchange="loadManagerReport()" style="width:auto; margin:0;"> Näytä vain huomiota vaativat
                     </label>
                     <button class="btn btn-primary" onclick="loadManagerReport()">Päivitä raportti</button>
                 </div>
+                
             </div>
             <div style="overflow-x:auto;">
                 <table class="sheet-table">
