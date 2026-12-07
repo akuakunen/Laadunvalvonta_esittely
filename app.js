@@ -936,6 +936,30 @@ async function searchDatabase() {
     }
 }
 
+let selectedReportGroups = new Set();
+
+function toggleReportGroup(group) {
+    if (group === 'ALL') {
+        selectedReportGroups.clear();
+    } else {
+        if (selectedReportGroups.has(group)) {
+            selectedReportGroups.delete(group);
+        } else {
+            selectedReportGroups.add(group);
+        }
+    }
+
+    const isAll = selectedReportGroups.size === 0;
+    document.querySelectorAll('#report-group-btns button').forEach(b => {
+        const g = b.getAttribute('data-group');
+        const active = (g === 'ALL' && isAll) || (g !== 'ALL' && selectedReportGroups.has(g));
+        b.style.background = active ? '#1e293b' : 'transparent';
+        b.style.color = active ? '#ffffff' : '#475569';
+    });
+
+    loadManagerReport();
+}
+
 let acknowledgedReportAlerts = JSON.parse(localStorage.getItem('qc_ack_alerts') || '{}');
 
 function toggleReportAck(woId) {
@@ -978,6 +1002,11 @@ async function loadManagerReport() {
         const ackRows = [];
 
         orders.forEach(wo => {
+            if (selectedReportGroups.size > 0) {
+                const mPrefix = (wo.machine_id || '').trim().toUpperCase().charAt(0);
+                if (!selectedReportGroups.has(mPrefix)) return;
+            }
+
             const logs = (shiftLogs || []).filter(l => l.work_order_id === wo.work_order_id);
             if (logs.length === 0) return;
 
@@ -996,7 +1025,7 @@ async function loadManagerReport() {
             if (!setupAttachments[wo.work_order_id]) {
                 alerts.push('Asetustarkastus puuttuu');
             }
-             openSortings.forEach(s => {
+            openSortings.forEach(s => {
                 const caseNo = formatCaseNumber(s.id);
                 const who = formatOperatorInitials(s.operator_name);
                 const qtyPart = s.sorting_qty ? `, ~${s.sorting_qty} kpl` : '';
@@ -1070,7 +1099,7 @@ async function loadManagerReport() {
                         <td style="text-align:center; font-family:Consolas,monospace; color:#475569;">${r.actualChecks} / ${r.requiredChecks} kpl</td>
                         <td style="color:#475569;">${r.alerts.join('<br>')}</td>
                         <td style="text-align:right;">
-                            <div style="font-size:0.7rem; color:#15803d; font-weight:700; margin-bottom:2px;">✓ Käsitelty ${escapeHtml(r.ackInfo.time)}</div>
+                            <div style="font-size:0.7rem; color:#15803d; font-weight:700; margin-bottom:2px;">✓ ${escapeHtml(r.ackInfo.operator || '?')} (${escapeHtml(r.ackInfo.time)})</div>
                             <button class="btn-edit" onclick="toggleReportAck('${escapeHtml(r.wo.work_order_id)}')">Palauta</button>
                         </td>
                     </tr>
@@ -1083,8 +1112,6 @@ async function loadManagerReport() {
         tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
-
-
 
 
 
