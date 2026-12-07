@@ -482,6 +482,12 @@ function renderTrendPanel() {
         </svg>
     `;
 }
+function formatCaseNumber(rowId) {
+    if (!rowId) return 'ERO-?';
+    const numPart = String(rowId).replace(/[^0-9]/g, '');
+    return 'ERO-' + (numPart ? numPart.slice(-4) : String(rowId).slice(0, 4).toUpperCase());
+}
+
 async function loadSortingSignals(mode) {
     if (!currentWorkOrder) return;
     currentSortingMode = mode || currentSortingMode;
@@ -492,75 +498,48 @@ async function loadSortingSignals(mode) {
     document.getElementById('btn-sort-all').style.background = currentSortingMode === 'all' ? '#991b1b' : '#ffffff';
     document.getElementById('btn-sort-all').style.color = currentSortingMode === 'all' ? '#ffffff' : '#0f172a';
 
-    tbody.innerHTML = '<tr><td colspan="8" style="color:#7f1d1d;">Haetaan erottelusignaaleja...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="color:#7f1d1d;">Haetaan erottelukirjauksia...</td></tr>';
 
     try {
         let path = 'inspections?needs_sorting=eq.true&order=created_at.desc&limit=50';
         if (currentSortingMode === 'wo') {
             path += '&work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id);
-        } else {
-            path += '&or=(sorting_status.is.null,sorting_status.eq.OPEN)';
         }
 
         const rows = await sbFetch(path);
         if (!rows || rows.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="color:#475569;">Ei erottelusignaaleja valitulla suodatuksella.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="color:#475569;">Ei erottelukirjauksia valitulla suodatuksella.</td></tr>';
             return;
         }
 
         tbody.innerHTML = '';
         rows.forEach(row => {
             const dt = new Date(row.created_at).toLocaleString('fi-FI');
-            const isDone = row.sorting_status === 'DONE';
+            const caseNo = formatCaseNumber(row.id);
             const scopeLabel = row.sorting_scope === 'FULL_BATCH'
                 ? '<span style="color:#b91c1c; font-weight:700;">Koko ajettu satsi</span>'
                 : '<span style="color:#0f172a; font-weight:600;">Arvioitu erä</span>';
-
-            const statusLabel = isDone
-                ? '<span style="color:#15803d; font-weight:700;">Eroteltu</span>'
-                : '<span style="color:#b91c1c; font-weight:700;">Odottaa erottelua</span>';
 
             const qtyText = row.sorting_qty ? `~${row.sorting_qty} kpl` : 'Arvio avoin';
             const instrText = row.sorting_instruction || row.notes || '-';
 
             const tr = document.createElement('tr');
-            tr.style.background = isDone ? '#f8fafc' : '#fef2f2';
+            tr.style.background = '#fef2f2';
             tr.innerHTML = `
+                <td><span style="background:#991b1b; color:#ffffff; font-family:Consolas,monospace; font-weight:800; padding:3px 7px; border-radius:2px; font-size:0.82rem;">${escapeHtml(caseNo)}</span></td>
                 <td>${dt}</td>
                 <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong><br><span style="font-size:0.74rem; color:#475569;">${escapeHtml(row.product_code)}</span></td>
                 <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>
                 <td>${scopeLabel}</td>
                 <td style="font-family:Consolas,monospace; font-weight:700; color:#b91c1c;">${qtyText}</td>
                 <td style="color:#0f172a;">${escapeHtml(instrText)}</td>
-                <td>${statusLabel}</td>
-                <td style="text-align:right;">
-                    ${isDone
-                        ? `<button class="btn-edit" onclick="toggleSortingStatus('${row.id}', 'OPEN')">Palauta</button>`
-                        : `<button class="btn" style="background:#15803d; color:#fff; border-color:#166534;" onclick="toggleSortingStatus('${row.id}', 'DONE')">✓ Kuittaa erotelluksi</button>`
-                    }
-                </td>
             `;
             tbody.appendChild(tr);
         });
     } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
-
-async function toggleSortingStatus(rowId, newStatus) {
-    try {
-        await sbFetch('inspections?id=eq.' + encodeURIComponent(rowId), {
-            method: 'PATCH',
-            headers: { 'Prefer': 'return=minimal' },
-            body: JSON.stringify({ sorting_status: newStatus })
-        });
-        loadSortingSignals(currentSortingMode);
-        loadWorkOrderHistory(currentHistoryMode);
-    } catch (err) {
-        alert('Virhe tilan päivityksessä: ' + err.message);
-    }
-}
-
 let productGuides = {};
 let activeGuideIndex = 0;
 
