@@ -848,10 +848,28 @@ async function searchDatabase() {
         tbody.innerHTML = `<tr><td colspan="8" style="color:var(--err)">Virhe haussa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
+let acknowledgedReportAlerts = JSON.parse(localStorage.getItem('qc_ack_alerts') || '{}');
+
+function toggleReportAck(woId) {
+    if (acknowledgedReportAlerts[woId]) {
+        delete acknowledgedReportAlerts[woId];
+    } else {
+        acknowledgedReportAlerts[woId] = {
+            time: new Date().toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+        };
+    }
+    localStorage.setItem('qc_ack_alerts', JSON.stringify(acknowledgedReportAlerts));
+    loadManagerReport();
+}
+
 async function loadManagerReport() {
     const tbody = document.getElementById('report-body');
+    const ackCard = document.getElementById('report-ack-card');
+    const ackBody = document.getElementById('report-ack-body');
+    const ackCount = document.getElementById('ack-count');
     const onlyAlerts = document.getElementById('only-alerts-chk').checked;
-    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">Lasketaan raporttia ERP- ja mittauskannasta...</td></tr>';
+
+    tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">Lasketaan raporttia ERP- ja mittauskannasta...</td></tr>';
 
     try {
         const [orders, shiftLogs, inspections] = await Promise.all([
@@ -860,7 +878,8 @@ async function loadManagerReport() {
             sbFetch('inspections?select=*')
         ]);
 
-        const reportRows = [];
+        const activeRows = [];
+        const ackRows = [];
 
         orders.forEach(wo => {
             const logs = (shiftLogs || []).filter(l => l.work_order_id === wo.work_order_id);
@@ -890,43 +909,84 @@ async function loadManagerReport() {
             });
 
             const hasAlert = alerts.length > 0;
-            if (onlyAlerts && !hasAlert) return;
+            const ackInfo = acknowledgedReportAlerts[wo.work_order_id];
+            const isAck = Boolean(ackInfo && hasAlert);
 
-            reportRows.push({
-                wo, goodQty, scrapQty, totalProduced, actualChecks, requiredChecks, alerts, hasAlert
-            });
+            const rowObj = {
+                wo, goodQty, scrapQty, totalProduced, actualChecks, requiredChecks, alerts, hasAlert, isAck, ackInfo
+            };
+
+            if (isAck) {
+                ackRows.push(rowObj);
+            } else {
+                if (onlyAlerts && !hasAlert) return;
+                activeRows.push(rowObj);
+            }
         });
 
-        reportRows.sort((a, b) => (a.wo.machine_id || 'Z').localeCompare(b.wo.machine_id || 'Z', 'fi', { numeric: true }));
+        const sortByMachine = (a, b) => (a.wo.machine_id || 'Z').localeCompare(b.wo.machine_id || 'Z', 'fi', { numeric: true });
+        activeRows.sort(sortByMachine);
+        ackRows.sort(sortByMachine);
 
-        if (reportRows.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">Ei näytettäviä rivejä valitulla suodatuksella.</td></tr>';
-            return;
+        if (activeRows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">Ei avoimia rivejä valitulla suodatuksella.</td></tr>';
+        } else {
+            tbody.innerHTML = '';
+            activeRows.forEach(r => {
+                const statusHtml = r.hasAlert
+                    ? `<span style="color:#b91c1c; font-weight:700;">${r.alerts.join('<br>')}</span>`
+                    : `<span style="color:#64748b;">-</span>`;
+
+                const actionHtml = r.hasAlert
+                    ? `<button class="btn" style="background:#15803d; color:#fff; border-color:#166534;" onclick="toggleReportAck('${escapeHtml(r.wo.work_order_id)}')">✓ Merkkaa käsitellyksi</button>`
+                    : `<span style="color:#94a3b8;">-</span>`;
+
+                tbody.innerHTML += `
+                    <tr style="${r.hasAlert ? 'background:#fef2f2;' : ''}">
+                        <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.machine_id || '-')}</td>
+                        <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.work_order_id)}</td>
+                        <td><strong>${escapeHtml(r.wo.product_code)}</strong> – ${escapeHtml(r.wo.product_name)}</td>
+                        <td style="text-align:right; font-family:Consolas,monospace;">${r.goodQty} kpl</td>
+                        <td style="text-align:right; font-family:Consolas,monospace; color:${r.scrapQty > 0 ? '#b91c1c' : '#475569'}; font-weight:${r.scrapQty > 0 ? '700' : '400'};">${r.scrapQty} kpl</td>
+                        <td style="text-align:right; font-family:Consolas,monospace; font-weight:700;">${r.totalProduced} kpl</td>
+                        <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${r.actualChecks} / ${r.requiredChecks} kpl</td>
+                        <td>${statusHtml}</td>
+                        <td style="text-align:right;">${actionHtml}</td>
+                    </tr>
+                `;
+            });
         }
 
-        tbody.innerHTML = '';
-        reportRows.forEach(r => {
-            const statusHtml = r.hasAlert
-                ? `<span style="color:#b91c1c; font-weight:700;">${r.alerts.join('<br>')}</span>`
-                : `<span style="color:#64748b;">-</span>`;
-
-            tbody.innerHTML += `
-                <tr style="${r.hasAlert ? 'background:#fef2f2;' : ''}">
-                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.machine_id || '-')}</td>
-                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.work_order_id)}</td>
-                    <td><strong>${escapeHtml(r.wo.product_code)}</strong> – ${escapeHtml(r.wo.product_name)}</td>
-                    <td style="text-align:right; font-family:Consolas,monospace;">${r.goodQty} kpl</td>
-                    <td style="text-align:right; font-family:Consolas,monospace; color:${r.scrapQty > 0 ? '#b91c1c' : '#475569'}; font-weight:${r.scrapQty > 0 ? '700' : '400'};">${r.scrapQty} kpl</td>
-                    <td style="text-align:right; font-family:Consolas,monospace; font-weight:700;">${r.totalProduced} kpl</td>
-                    <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${r.actualChecks} / ${r.requiredChecks} kpl</td>
-                    <td>${statusHtml}</td>
-                </tr>
-            `;
-        });
+        if (ackRows.length > 0) {
+            ackCard.style.display = 'block';
+            ackCount.textContent = ackRows.length;
+            ackBody.innerHTML = '';
+            ackRows.forEach(r => {
+                ackBody.innerHTML += `
+                    <tr style="background:#f1f5f9; color:#475569;">
+                        <td style="font-family:Consolas,monospace; font-weight:700; color:#475569;">${escapeHtml(r.wo.machine_id || '-')}</td>
+                        <td style="font-family:Consolas,monospace; font-weight:700; color:#475569;">${escapeHtml(r.wo.work_order_id)}</td>
+                        <td style="color:#475569;"><strong>${escapeHtml(r.wo.product_code)}</strong> – ${escapeHtml(r.wo.product_name)}</td>
+                        <td style="text-align:right; font-family:Consolas,monospace; color:#475569;">${r.goodQty} kpl</td>
+                        <td style="text-align:right; font-family:Consolas,monospace; color:#475569;">${r.scrapQty} kpl</td>
+                        <td style="text-align:right; font-family:Consolas,monospace; color:#475569;">${r.totalProduced} kpl</td>
+                        <td style="text-align:center; font-family:Consolas,monospace; color:#475569;">${r.actualChecks} / ${r.requiredChecks} kpl</td>
+                        <td style="color:#475569;">${r.alerts.join('<br>')}</td>
+                        <td style="text-align:right;">
+                            <div style="font-size:0.7rem; color:#15803d; font-weight:700; margin-bottom:2px;">✓ Käsitelty ${escapeHtml(r.ackInfo.time)}</div>
+                            <button class="btn-edit" onclick="toggleReportAck('${escapeHtml(r.wo.work_order_id)}')">Palauta</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        } else {
+            ackCard.style.display = 'none';
+        }
     } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
+
 
 
 
