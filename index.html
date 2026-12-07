@@ -145,14 +145,22 @@
             </div>
         </div>
     </div>
-    <div id="view-search" class="view">
+        <div id="view-search" class="view">
         <div class="card">
             <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
-            <div class="search-bar">
+            <div class="search-bar" style="align-items:center;">
+                <div id="search-group-btns" style="display:flex; gap:4px; background:#f1f5f9; padding:3px; border-radius:3px; border:1px solid #94a3b8;">
+                    <button class="btn" data-group="ALL" onclick="setSearchMachineGroup('ALL', this)" style="padding:4px 10px; background:#1e293b; color:white;">Kaikki</button>
+                    <button class="btn" data-group="B" onclick="setSearchMachineGroup('B', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">B</button>
+                    <button class="btn" data-group="H" onclick="setSearchMachineGroup('H', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">H</button>
+                    <button class="btn" data-group="I" onclick="setSearchMachineGroup('I', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">I</button>
+                    <button class="btn" data-group="S" onclick="setSearchMachineGroup('S', this)" style="padding:4px 10px; background:transparent; color:#475569; border:none;">S</button>
+                </div>
                 <input type="text" id="search-query" placeholder="Hae esim. LAIPPA-DN100, TM12345 tai B1..." onkeyup="if(event.key==='Enter') searchDatabase()">
                 <button class="btn btn-primary" onclick="searchDatabase()">Hae tiedot</button>
-                <button class="btn" onclick="document.getElementById('search-query').value=''; searchDatabase();">Näytä kaikki</button>
+                <button class="btn" onclick="resetSearchFilters()">Näytä kaikki</button>
             </div>
+
             <div style="overflow-x:auto;">
                 <table>
                     <thead>
