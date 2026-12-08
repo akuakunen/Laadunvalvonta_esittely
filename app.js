@@ -97,6 +97,45 @@ function backToStart() {
     document.getElementById('header-machine-badge').style.display = 'none';
     document.title = 'Koneistamo QC - Laadunvalvonta';
 }
+
+let currentWorkArea = 'PRODUCTION'; // 'PRODUCTION' | 'POST' | 'SHIPPING'
+
+function getStagesForWo(wo) {
+    const rev = allRevisionsMap[wo.product_code];
+    return (rev && Array.isArray(rev.active_stages) && rev.active_stages.length > 0)
+        ? rev.active_stages
+        : ['PRODUCTION', 'SHIPPING'];
+}
+
+function setWorkArea(area) {
+    currentWorkArea = area;
+    ['PRODUCTION', 'POST', 'SHIPPING'].forEach(a => {
+        const btn = document.getElementById('area-btn-' + a);
+        const active = a === area;
+        btn.style.background = active ? '#1e293b' : '#ffffff';
+        btn.style.color = active ? '#ffffff' : '#0f172a';
+    });
+
+    const machineBtns = document.getElementById('machine-group-btns');
+    const titleEl = document.getElementById('area-title');
+    const subEl = document.getElementById('area-subtitle');
+
+    if (area === 'PRODUCTION') {
+        machineBtns.style.display = 'flex';
+        titleEl.textContent = '🏭 Tuotannon työjono (Koneistus, Purseenpoisto, Kokoonpano)';
+        subEl.textContent = 'Valitse koneosasto tai hae koneella / työnumerolla';
+    } else if (area === 'POST') {
+        machineBtns.style.display = 'none';
+        titleEl.textContent = '🎨 Jälkikäsittelyjen tarkastusjono';
+        subEl.textContent = 'Näyttää työt, joille on määritelty jälkikäsittely 1 tai 2';
+    } else {
+        machineBtns.style.display = 'none';
+        titleEl.textContent = '🧼 Pesu- & Lähetystarkastusjono';
+        subEl.textContent = 'Pesun jälkeinen kierre- ja pintatarkastus ennen lähetystä';
+    }
+    filterActiveList();
+}
+
 async function loadActiveWorkOrders() {
     const listDiv = document.getElementById('active-jobs-list');
     try {
@@ -112,20 +151,16 @@ async function loadActiveWorkOrders() {
             const mB = b.machine_id || 'Z999';
             return mA.localeCompare(mB, 'fi', { numeric: true });
         });
-        document.getElementById('active-count').textContent = allActiveOrders.length;
-        renderActiveOrders(allActiveOrders);
+        setWorkArea(currentWorkArea);
     } catch (err) {
         listDiv.innerHTML = `<tr><td colspan="7" style="color:var(--err)">Virhe ladattaessa töitä: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
 
 function setMachineGroup(group, btn) {
-    if (group === 'ALL') {
-        selectedMachineGroups.clear();
-    } else {
-        if (selectedMachineGroups.has(group)) selectedMachineGroups.delete(group);
-        else selectedMachineGroups.add(group);
-    }
+    if (group === 'ALL') selectedMachineGroups.clear();
+    else if (selectedMachineGroups.has(group)) selectedMachineGroups.delete(group);
+    else selectedMachineGroups.add(group);
 
     const isAll = selectedMachineGroups.size === 0;
     document.querySelectorAll('#machine-group-btns button').forEach(b => {
@@ -140,10 +175,19 @@ function setMachineGroup(group, btn) {
 function filterActiveList() {
     const q = document.getElementById('start-filter').value.trim().toUpperCase();
     const filtered = allActiveOrders.filter(wo => {
-        const mId = (wo.machine_id || '').trim().toUpperCase();
-        if (selectedMachineGroups.size > 0 && !selectedMachineGroups.has(mId.charAt(0))) return false;
+        const stages = getStagesForWo(wo);
+        if (currentWorkArea === 'PRODUCTION') {
+            if (!stages.some(s => ['PRODUCTION', 'DEBURRING', 'ASSEMBLY'].includes(s))) return false;
+            const mId = (wo.machine_id || '').trim().toUpperCase();
+            if (selectedMachineGroups.size > 0 && !selectedMachineGroups.has(mId.charAt(0))) return false;
+        } else if (currentWorkArea === 'POST') {
+            if (!stages.some(s => ['POST1', 'POST2'].includes(s))) return false;
+        } else if (currentWorkArea === 'SHIPPING') {
+            if (!stages.includes('SHIPPING')) return false;
+        }
+
         if (!q) return true;
-        return mId.includes(q) ||
+        return (wo.machine_id && wo.machine_id.toUpperCase().includes(q)) ||
             (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
             (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
             (wo.product_name && wo.product_name.toUpperCase().includes(q));
@@ -153,32 +197,199 @@ function filterActiveList() {
 }
 
 function renderActiveOrders(list) {
+    const thead = document.getElementById('active-jobs-head');
     const tbody = document.getElementById('active-jobs-list');
+
+    if (currentWorkArea === 'PRODUCTION') {
+        thead.innerHTML = '<tr><th style="width:85px;">Kone</th><th style="width:120px;">Työnumero</th><th style="width:180px;">Tuotekoodi</th><th>Nimike / Kappale</th><th>Asiakas</th><th style="width:90px;">Eräkoko</th><th style="width:110px; text-align:right;">Toiminto</th></tr>';
+    } else if (currentWorkArea === 'POST') {
+        thead.innerHTML = '<tr><th style="width:120px;">Työnumero</th><th style="width:180px;">Tuotekoodi</th><th>Nimike / Kappale</th><th>Jälkikäsittelyvaiheet</th><th style="width:90px;">Eräkoko</th><th style="width:110px; text-align:right;">Toiminto</th></tr>';
+    } else {
+        thead.innerHTML = '<tr><th style="width:120px;">Työnumero</th><th style="width:180px;">Tuotekoodi</th><th>Nimike / Kappale</th><th>Asiakas</th><th style="width:90px;">Eräkoko</th><th style="width:110px; text-align:right;">Toiminto</th></tr>';
+    }
+
     if (!list || list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia ajossa olevia työmääräimiä.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Ei hakua vastaavia töitä tässä osiossa.</td></tr>';
         return;
     }
     tbody.innerHTML = '';
     list.forEach(wo => {
         const rev = allRevisionsMap[wo.product_code];
         const obsBadge = (rev && rev.is_obsolete)
-            ? ` <span style="background:#fef2f2; color:#b91c1c; border:1px solid #fca5a5; padding:1px 4px; font-size:0.65rem; font-weight:700; border-radius:2px;">VANHA REV</span>`
+            ? ' <span style="background:#fef2f2; color:#b91c1c; border:1px solid #fca5a5; padding:1px 4px; font-size:0.65rem; font-weight:700; border-radius:2px;">VANHA REV</span>'
             : '';
         const tr = document.createElement('tr');
         tr.style.cursor = 'pointer';
-        tr.innerHTML = `
-            <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${escapeHtml(wo.machine_id || '-')}</td>
-            <td style="font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${escapeHtml(wo.work_order_id)}</td>
-            <td style="font-family:Consolas,monospace; font-weight:600; color:#1e293b;">${escapeHtml(wo.product_code)}${obsBadge}</td>
-            <td style="color:#0f172a;">${escapeHtml(wo.product_name)}</td>
-            <td style="color:#475569;">${escapeHtml(wo.customer_name || '-')}</td>
-            <td style="font-family:Consolas,monospace; color:#0f172a;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
-            <td style="text-align:right; font-weight:600; color:#0f172a;">Avaa &raquo;</td>
-        `;
+
+        if (currentWorkArea === 'PRODUCTION') {
+            tr.innerHTML = `<td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(wo.machine_id || '-')}</td>` +
+                `<td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(wo.work_order_id)}</td>` +
+                `<td style="font-family:Consolas,monospace; font-weight:600;">${escapeHtml(wo.product_code)}${obsBadge}</td>` +
+                `<td>${escapeHtml(wo.product_name)}</td>` +
+                `<td style="color:#475569;">${escapeHtml(wo.customer_name || '-')}</td>` +
+                `<td style="font-family:Consolas,monospace;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>` +
+                `<td style="text-align:right; font-weight:600;">Avaa &raquo;</td>`;
+        } else if (currentWorkArea === 'POST') {
+            const stages = getStagesForWo(wo);
+            const pNames = [];
+            if (stages.includes('POST1')) pNames.push((rev && rev.post1_name) || 'Jälkikäsittely 1');
+            if (stages.includes('POST2')) pNames.push((rev && rev.post2_name) || 'Jälkikäsittely 2');
+            tr.innerHTML = `<td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(wo.work_order_id)}</td>` +
+                `<td style="font-family:Consolas,monospace; font-weight:600;">${escapeHtml(wo.product_code)}${obsBadge}</td>` +
+                `<td>${escapeHtml(wo.product_name)}</td>` +
+                `<td style="font-weight:600; color:#1e293b;">${escapeHtml(pNames.join(' + '))}</td>` +
+                `<td style="font-family:Consolas,monospace;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>` +
+                `<td style="text-align:right; font-weight:600;">Tarkasta &raquo;</td>`;
+        } else {
+            tr.innerHTML = `<td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(wo.work_order_id)}</td>` +
+                `<td style="font-family:Consolas,monospace; font-weight:600;">${escapeHtml(wo.product_code)}${obsBadge}</td>` +
+                `<td>${escapeHtml(wo.product_name)}</td>` +
+                `<td style="color:#475569;">${escapeHtml(wo.customer_name || '-')}</td>` +
+                `<td style="font-family:Consolas,monospace;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>` +
+                `<td style="text-align:right; font-weight:600;">Lähetystarkastus &raquo;</td>`;
+        }
         tr.onclick = () => openWorkOrder(wo);
         tbody.appendChild(tr);
     });
 }
+function getVisibleStagesForCurrentArea() {
+    const allStages = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
+        ? currentRevision.active_stages
+        : ['PRODUCTION', 'SHIPPING'];
+
+    if (currentWorkArea === 'PRODUCTION') {
+        return allStages.filter(s => ['PRODUCTION', 'DEBURRING', 'ASSEMBLY'].includes(s));
+    }
+    if (currentWorkArea === 'POST') {
+        return allStages.filter(s => ['POST1', 'POST2'].includes(s));
+    }
+    return allStages.filter(s => s === 'SHIPPING');
+}
+
+function renderStageBar() {
+    const bar = document.getElementById('wo-stage-bar');
+    const stages = getVisibleStagesForCurrentArea();
+
+    if (stages.length === 0) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    if (!stages.includes(currentStageKey)) currentStageKey = stages[0];
+
+    const areaTag = currentWorkArea === 'PRODUCTION' ? '🏭 Tuotanto'
+        : (currentWorkArea === 'POST' ? '🎨 Jälkikäsittely' : '🧼 Pesu & Lähetys');
+
+    bar.style.display = 'flex';
+    bar.innerHTML = `<span style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#1e293b; margin-right:6px;">${areaTag}:</span>`;
+
+    stages.forEach(stKey => {
+        const label = getStageLabel(stKey);
+        const stageChecks = woAllInspections.filter(i => (i.inspection_type || 'PRODUCTION') === stKey || (stKey === 'PRODUCTION' && i.inspection_type === 'Sarjatarkastus'));
+        const hasAny = stageChecks.length > 0;
+        const hasFail = stageChecks.some(i => !i.is_passed);
+
+        let statusDot = '<span style="color:#64748b; font-size:0.72rem;">(Odottaa)</span>';
+        if (hasFail) statusDot = '<span style="color:#b91c1c; font-weight:800;">✕</span>';
+        else if (hasAny) statusDot = '<span style="color:#15803d; font-weight:800;">✓</span>';
+
+        const active = stKey === currentStageKey;
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.style.background = active ? '#1e293b' : '#ffffff';
+        btn.style.color = active ? '#ffffff' : '#0f172a';
+        btn.style.borderColor = active ? '#1e293b' : '#94a3b8';
+        btn.innerHTML = `${escapeHtml(label)} ${active ? '' : statusDot}`;
+        btn.onclick = () => selectWorkOrderStage(stKey);
+        bar.appendChild(btn);
+    });
+}
+
+function selectWorkOrderStage(stageKey) {
+    currentStageKey = stageKey;
+    document.getElementById('stage-sheet-title').textContent = getStageLabel(stageKey);
+    document.getElementById('setup-bar-wrapper').style.display = stageKey === 'PRODUCTION' ? 'flex' : 'none';
+
+    const showMachineCol = (currentWorkArea === 'PRODUCTION');
+    currentSpecs = currentAllSpecs.filter(s => (s.stage || 'PRODUCTION') === stageKey);
+
+    let headHtml = `<tr><th>Aika</th><th>${showMachineCol ? 'Työ / Kone' : 'Työnumero'}</th>`;
+    currentSpecs.forEach(s => {
+        if (isCheckSpec(s)) {
+            headHtml += `<th>${escapeHtml(s.measure_name)}<span class="th-tol">Kuittaus (Kyllä / Ei)</span></th>`;
+        } else {
+            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
+            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
+            headHtml += `<th>${escapeHtml(s.measure_name)}<span class="th-tol">${s.nominal_value} (${min}..${max} ${escapeHtml(s.unit)})</span></th>`;
+        }
+    });
+    headHtml += `
+        <th>Huomiot / Poikkeaman syy</th>
+        <th style="width:120px;">Erotteluun</th>
+        <th style="width:95px;">Tila</th>
+        <th style="width:80px; text-align:center;">Kirjaaja</th>
+        <th style="width:85px; text-align:right;">Toiminto</th>
+    </tr>`;
+    document.getElementById('sheet-head').innerHTML = headHtml;
+
+    renderStageBar();
+    loadWorkOrderHistory(currentHistoryMode);
+}
+
+async function openWorkOrder(wo) {
+    currentWorkOrder = wo;
+    const mBadge = document.getElementById('header-machine-badge');
+    if (currentWorkArea === 'PRODUCTION') {
+        mBadge.textContent = wo.machine_id || '-';
+        mBadge.style.display = 'inline-block';
+    } else {
+        mBadge.textContent = currentWorkArea === 'POST' ? 'JÄLKIKÄS.' : 'LÄHETYS';
+        mBadge.style.display = 'inline-block';
+    }
+    document.title = `${wo.work_order_id} – Koneistamo QC`;
+
+    currentHistoryMode = 'wo';
+    document.getElementById('view-start').classList.remove('active');
+    document.getElementById('view-measure').classList.add('active');
+
+    const machineDetailHtml = currentWorkArea === 'PRODUCTION'
+        ? `<div><span>Kone (ERP)</span><strong>${escapeHtml(wo.machine_id || '-')}</strong></div>`
+        : '';
+
+    document.getElementById('erp-details').innerHTML = `
+        <div><span>Työnumero</span><strong>${escapeHtml(wo.work_order_id)}</strong></div>
+        ${machineDetailHtml}
+        <div><span>Tuotekoodi</span><strong>${escapeHtml(wo.product_code)}</strong></div>
+        <div><span>Nimike</span><strong>${escapeHtml(wo.product_name)}</strong></div>
+        <div><span>Eräkoko</span><strong>${wo.batch_size || '-'} kpl</strong></div>
+    `;
+
+    const [revRows, specs, woInsp] = await Promise.all([
+        sbFetch('product_revisions?product_code=eq.' + encodeURIComponent(wo.product_code)),
+        sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*'),
+        sbFetch('inspections?work_order_id=eq.' + encodeURIComponent(wo.work_order_id) + '&select=*')
+    ]);
+
+    currentRevision = (revRows && revRows[0]) ? revRows[0] : null;
+    currentAllSpecs = specs || [];
+    woAllInspections = woInsp || [];
+
+    updateRevisionBanner();
+    updateSetupBar();
+    updateClaimBar();
+
+    const visibleStages = getVisibleStagesForCurrentArea();
+    currentStageKey = visibleStages[0] || 'PRODUCTION';
+
+    selectWorkOrderStage(currentStageKey);
+    loadSortingSignals('wo');
+}
+
+
+
+
+
+
 
 loadActiveWorkOrders();
 
