@@ -14,10 +14,11 @@
         <span id="header-machine-badge" style="display:none; background:#1e293b; color:#ffffff; font-family:Consolas,monospace; font-size:1.25rem; font-weight:800; padding:3px 10px; border-radius:2px; letter-spacing:0.5px;"></span>
         <div class="logo">⚙️ Koneistamo QC <span class="badge">ERP-Haku Demo</span></div>
     </div>
-    <div class="nav-tabs">
+    <div class="nav-tabs" style="align-items:center;">
         <button class="tab-btn active" onclick="switchTab('start', this)">Työjono & Mittaus</button>
         <button class="tab-btn" onclick="switchTab('search', this)">Mittahistoria (SQL)</button>
         <button class="tab-btn" onclick="switchTab('report', this)">Työnjohdon raportti</button>
+        <a href="suunnittelu.html" class="tab-btn" style="text-decoration:none; background:#f8fafc; border-color:#64748b; margin-left:6px;">📐 Tarkastussuunnitelmat</a>
     </div>
 </header>
 <div class="container">
@@ -45,7 +46,7 @@
                         <tr>
                             <th style="width:85px;">Kone</th>
                             <th style="width:120px;">Työnumero</th>
-                            <th style="width:160px;">Tuotekoodi</th>
+                            <th style="width:180px;">Tuotekoodi</th>
                             <th>Nimike / Kappale</th>
                             <th>Asiakas</th>
                             <th style="width:90px;">Eräkoko</th>
@@ -59,7 +60,7 @@
             </div>
         </div>
     </div>
-     <div id="view-measure" class="view">
+    <div id="view-measure" class="view">
         <div class="compact-bar">
             <div class="compact-info" id="erp-details"></div>
             <div class="compact-controls">
@@ -67,7 +68,10 @@
             </div>
         </div>
 
-        <div class="compact-bar" style="background:#ffffff; border-left:3px solid #64748b; padding:0.4rem 0.8rem;">
+        <div id="revision-alert-bar" style="display:none; background:#fef2f2; border:1px solid #ef4444; border-left:5px solid #b91c1c; color:#7f1d1d; padding:0.55rem 0.8rem; border-radius:2px; margin-bottom:0.6rem; font-size:0.84rem;"></div>
+        <div id="wo-stage-bar" style="display:flex; gap:6px; flex-wrap:wrap; background:#f1f5f9; border:1px solid #94a3b8; padding:0.5rem 0.8rem; border-radius:2px; margin-bottom:0.6rem; align-items:center;"></div>
+
+        <div id="setup-bar-wrapper" class="compact-bar" style="background:#ffffff; border-left:3px solid #64748b; padding:0.4rem 0.8rem;">
             <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
                 <span style="font-weight:700; text-transform:uppercase; font-size:0.75rem; color:#0f172a;">Asetustarkastus:</span>
                 <span id="setup-status-text" style="font-size:0.8rem; color:#475569;">Ei vielä liitetty</span>
@@ -85,11 +89,11 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem;">
                 <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
                     <button class="btn-new-measure" onclick="openMeasureModal(null)">+ Kirjaa uusi mittaus</button>
-                    <h2 style="border:none; margin:0; padding:0; font-size:1rem;">📋 Mittapöytäkirja (<span id="history-title-tag"></span>)</h2>
+                    <h2 style="border:none; margin:0; padding:0; font-size:1rem;">📋 <span id="stage-sheet-title">Mittapöytäkirja</span> (<span id="history-title-tag"></span>)</h2>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
                     <button class="btn" id="btn-hist-wo" onclick="loadWorkOrderHistory('wo')">Tämä työnumero</button>
-                    <button class="btn" id="btn-hist-prod" onclick="loadWorkOrderHistory('prod')">Koko tuotehistoria</button>
+                    <button class="btn" id="btn-hist-prod" onclick="loadWorkOrderHistory('prod')">Koko tuoteperhe (kaikki rev.)</button>
                 </div>
             </div>
 
@@ -103,14 +107,13 @@
                 </div>
                 <div id="trend-chart-box" style="width:100%; background:#ffffff; border:1px solid #cbd5e1; padding:6px; border-radius:2px;"></div>
             </div>
-              <div style="overflow-x:auto;">
+            <div style="overflow-x:auto;">
                 <table class="sheet-table">
                     <thead id="sheet-head"></thead>
                     <tbody id="sheet-body"></tbody>
                 </table>
             </div>
         </div>
-
         <div class="card" id="sorting-signal-card" style="padding: 1rem; border: 1px solid #fca5a5; border-left: 4px solid #b91c1c; background: #fffafa;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.7rem; border-bottom:1px solid #fecaca; padding-bottom:0.5rem;">
                 <div>
@@ -142,7 +145,8 @@
             </div>
         </div>
     </div>
-     <div id="view-search" class="view">
+
+    <div id="view-search" class="view">
         <div class="card">
             <h2>Hae mittahistoriaa (Tuote / Työnumero / Kone)</h2>
             <div class="search-bar" style="align-items:center;">
@@ -164,6 +168,7 @@
                             <th>Päivämäärä & Aika</th>
                             <th>Työnumero</th>
                             <th>Tuote</th>
+                            <th>Vaihe</th>
                             <th>Kone</th>
                             <th>Kirjaaja</th>
                             <th>Tulos</th>
@@ -172,20 +177,20 @@
                         </tr>
                     </thead>
                     <tbody id="results-body">
-                        <tr><td colspan="8">Ladataan tietoja...</td></tr>
+                        <tr><td colspan="9">Ladataan tietoja...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
-      <div id="view-report" class="view">
+    <div id="view-report" class="view">
         <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:0.5rem; margin-bottom:0.8rem;">
                 <div>
                     <h2 style="border:none; margin:0; padding:0;">Työnjohdon prosessiraportti – ERP-toteuma vs. Tarkastusmäärä</h2>
                     <span style="color:var(--text-muted); font-size:0.78rem;">Yhdistää ERPin vuorokirjaukset (hyvät/huonot kpl) ja SQL-mittauskannan (vaadittu vs. toteutunut tarkastus)</span>
                 </div>
-             <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
                     <div id="report-group-btns" style="display:flex; gap:4px; background:#f1f5f9; padding:3px; border-radius:3px; border:1px solid #94a3b8;">
                         <button class="btn" data-group="ALL" onclick="toggleReportGroup('ALL')" style="padding:4px 10px; background:#1e293b; color:white;">Kaikki</button>
                         <button class="btn" data-group="B" onclick="toggleReportGroup('B')" style="padding:4px 10px; background:transparent; color:#475569; border:none;">B</button>
@@ -198,7 +203,6 @@
                     </label>
                     <button class="btn btn-primary" onclick="loadManagerReport()">Päivitä raportti</button>
                 </div>
-                
             </div>
             <div style="overflow-x:auto;">
                 <table class="sheet-table">
@@ -221,7 +225,7 @@
                 </table>
             </div>
         </div>
-           <div class="card" id="report-ack-card" style="display:none; background:#f8fafc; border-color:#cbd5e1;">
+        <div class="card" id="report-ack-card" style="display:none; background:#f8fafc; border-color:#cbd5e1;">
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:0.4rem; margin-bottom:0.7rem;">
                 <div>
                     <h2 style="border:none; margin:0; padding:0; font-size:0.85rem; color:#475569;">✓ Käsitellyt tapahtumat (<span id="ack-count">0</span> kpl)</h2>
@@ -274,12 +278,12 @@
                     <select id="modal-machine-select" style="width:95px; margin:0; font-weight:700; font-family:Consolas,monospace; font-size:0.95rem;"></select>
                 </div>
                 <div>
-                    <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#475569;">Työnumero / Tuote</span>
+                    <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#475569;">Työnumero / Tuote / Vaihe</span>
                     <strong id="modal-wo-info" style="font-size:0.9rem; font-family:Consolas,monospace;">-</strong>
                 </div>
             </div>
         </div>
-          <div class="modal-split">
+        <div class="modal-split">
             <div class="modal-left">
                 <div style="font-weight:700; font-size:0.78rem; text-transform:uppercase; color:#334155; border-bottom:1px solid #cbd5e1; padding-bottom:4px;">
                     1. Syötä mitatut arvot
@@ -316,12 +320,12 @@
                         </div>
                         <div>
                             <label style="display:block; font-size:0.72rem; font-weight:700; color:#7f1d1d; margin-bottom:2px;">Erotteluohje (mitä tarkastetaan / etsitään):</label>
-                            <input type="text" id="modal-sorting-instruction" placeholder="esim. Purse joka ~35. kappaleessa, tarkasta koko erä..." style="margin:0; padding:5px 8px; border-color:#fca5a5;">
+                                                        <input type="text" id="modal-sorting-instruction" placeholder="esim. Purse joka ~35. kappaleessa, tarkasta koko erä..." style="margin:0; padding:5px 8px; border-color:#fca5a5;">
                         </div>
                     </div>
                 </div>
             </div>
-              <div class="modal-right">
+            <div class="modal-right">
                 <div class="guide-toolbar">
                     <div class="guide-tabs" id="guide-tabs-bar"></div>
                     <div>
@@ -347,3 +351,4 @@
 <script src="app.js"></script>
 </body>
 </html>
+
