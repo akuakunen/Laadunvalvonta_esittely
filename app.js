@@ -54,6 +54,7 @@ let currentRevision = null;
 let currentAllSpecs = [];
 let currentSpecs = [];
 let currentStageKey = 'PRODUCTION';
+let currentWorkArea = 'PRODUCTION';
 let woAllInspections = [];
 let currentHistoryMode = 'wo';
 let currentHistoryRows = [];
@@ -98,8 +99,6 @@ function backToStart() {
     document.title = 'Koneistamo QC - Laadunvalvonta';
 }
 
-let currentWorkArea = 'PRODUCTION'; // 'PRODUCTION' | 'POST' | 'SHIPPING'
-
 function getStagesForWo(wo) {
     const rev = allRevisionsMap[wo.product_code];
     return (rev && Array.isArray(rev.active_stages) && rev.active_stages.length > 0)
@@ -135,7 +134,6 @@ function setWorkArea(area) {
     }
     filterActiveList();
 }
-
 async function loadActiveWorkOrders() {
     const listDiv = document.getElementById('active-jobs-list');
     try {
@@ -252,144 +250,6 @@ function renderActiveOrders(list) {
         tbody.appendChild(tr);
     });
 }
-function getVisibleStagesForCurrentArea() {
-    const allStages = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
-        ? currentRevision.active_stages
-        : ['PRODUCTION', 'SHIPPING'];
-
-    if (currentWorkArea === 'PRODUCTION') {
-        return allStages.filter(s => ['PRODUCTION', 'DEBURRING', 'ASSEMBLY'].includes(s));
-    }
-    if (currentWorkArea === 'POST') {
-        return allStages.filter(s => ['POST1', 'POST2'].includes(s));
-    }
-    return allStages.filter(s => s === 'SHIPPING');
-}
-
-function renderStageBar() {
-    const bar = document.getElementById('wo-stage-bar');
-    const stages = getVisibleStagesForCurrentArea();
-
-    if (stages.length === 0) {
-        bar.style.display = 'none';
-        return;
-    }
-
-    if (!stages.includes(currentStageKey)) currentStageKey = stages[0];
-
-    const areaTag = currentWorkArea === 'PRODUCTION' ? '🏭 Tuotanto'
-        : (currentWorkArea === 'POST' ? '🎨 Jälkikäsittely' : '🧼 Pesu & Lähetys');
-
-    bar.style.display = 'flex';
-    bar.innerHTML = `<span style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#1e293b; margin-right:6px;">${areaTag}:</span>`;
-
-    stages.forEach(stKey => {
-        const label = getStageLabel(stKey);
-        const stageChecks = woAllInspections.filter(i => (i.inspection_type || 'PRODUCTION') === stKey || (stKey === 'PRODUCTION' && i.inspection_type === 'Sarjatarkastus'));
-        const hasAny = stageChecks.length > 0;
-        const hasFail = stageChecks.some(i => !i.is_passed);
-
-        let statusDot = '<span style="color:#64748b; font-size:0.72rem;">(Odottaa)</span>';
-        if (hasFail) statusDot = '<span style="color:#b91c1c; font-weight:800;">✕</span>';
-        else if (hasAny) statusDot = '<span style="color:#15803d; font-weight:800;">✓</span>';
-
-        const active = stKey === currentStageKey;
-        const btn = document.createElement('button');
-        btn.className = 'btn';
-        btn.style.background = active ? '#1e293b' : '#ffffff';
-        btn.style.color = active ? '#ffffff' : '#0f172a';
-        btn.style.borderColor = active ? '#1e293b' : '#94a3b8';
-        btn.innerHTML = `${escapeHtml(label)} ${active ? '' : statusDot}`;
-        btn.onclick = () => selectWorkOrderStage(stKey);
-        bar.appendChild(btn);
-    });
-}
-
-function selectWorkOrderStage(stageKey) {
-    currentStageKey = stageKey;
-    document.getElementById('stage-sheet-title').textContent = getStageLabel(stageKey);
-    document.getElementById('setup-bar-wrapper').style.display = stageKey === 'PRODUCTION' ? 'flex' : 'none';
-
-    const showMachineCol = (currentWorkArea === 'PRODUCTION');
-    currentSpecs = currentAllSpecs.filter(s => (s.stage || 'PRODUCTION') === stageKey);
-
-    let headHtml = `<tr><th>Aika</th><th>${showMachineCol ? 'Työ / Kone' : 'Työnumero'}</th>`;
-    currentSpecs.forEach(s => {
-        if (isCheckSpec(s)) {
-            headHtml += `<th>${escapeHtml(s.measure_name)}<span class="th-tol">Kuittaus (Kyllä / Ei)</span></th>`;
-        } else {
-            const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
-            const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
-            headHtml += `<th>${escapeHtml(s.measure_name)}<span class="th-tol">${s.nominal_value} (${min}..${max} ${escapeHtml(s.unit)})</span></th>`;
-        }
-    });
-    headHtml += `
-        <th>Huomiot / Poikkeaman syy</th>
-        <th style="width:120px;">Erotteluun</th>
-        <th style="width:95px;">Tila</th>
-        <th style="width:80px; text-align:center;">Kirjaaja</th>
-        <th style="width:85px; text-align:right;">Toiminto</th>
-    </tr>`;
-    document.getElementById('sheet-head').innerHTML = headHtml;
-
-    renderStageBar();
-    loadWorkOrderHistory(currentHistoryMode);
-}
-
-async function openWorkOrder(wo) {
-    currentWorkOrder = wo;
-    const mBadge = document.getElementById('header-machine-badge');
-    if (currentWorkArea === 'PRODUCTION') {
-        mBadge.textContent = wo.machine_id || '-';
-        mBadge.style.display = 'inline-block';
-    } else {
-        mBadge.textContent = currentWorkArea === 'POST' ? 'JÄLKIKÄS.' : 'LÄHETYS';
-        mBadge.style.display = 'inline-block';
-    }
-    document.title = `${wo.work_order_id} – Koneistamo QC`;
-
-    currentHistoryMode = 'wo';
-    document.getElementById('view-start').classList.remove('active');
-    document.getElementById('view-measure').classList.add('active');
-
-    const machineDetailHtml = currentWorkArea === 'PRODUCTION'
-        ? `<div><span>Kone (ERP)</span><strong>${escapeHtml(wo.machine_id || '-')}</strong></div>`
-        : '';
-
-    document.getElementById('erp-details').innerHTML = `
-        <div><span>Työnumero</span><strong>${escapeHtml(wo.work_order_id)}</strong></div>
-        ${machineDetailHtml}
-        <div><span>Tuotekoodi</span><strong>${escapeHtml(wo.product_code)}</strong></div>
-        <div><span>Nimike</span><strong>${escapeHtml(wo.product_name)}</strong></div>
-        <div><span>Eräkoko</span><strong>${wo.batch_size || '-'} kpl</strong></div>
-    `;
-
-    const [revRows, specs, woInsp] = await Promise.all([
-        sbFetch('product_revisions?product_code=eq.' + encodeURIComponent(wo.product_code)),
-        sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*'),
-        sbFetch('inspections?work_order_id=eq.' + encodeURIComponent(wo.work_order_id) + '&select=*')
-    ]);
-
-    currentRevision = (revRows && revRows[0]) ? revRows[0] : null;
-    currentAllSpecs = specs || [];
-    woAllInspections = woInsp || [];
-
-    updateRevisionBanner();
-    updateSetupBar();
-    updateClaimBar();
-
-    const visibleStages = getVisibleStagesForCurrentArea();
-    currentStageKey = visibleStages[0] || 'PRODUCTION';
-
-    selectWorkOrderStage(currentStageKey);
-    loadSortingSignals('wo');
-}
-
-
-
-
-
-
 
 loadActiveWorkOrders();
 
@@ -485,15 +345,36 @@ async function updateClaimBar() {
     }
 }
 
-function renderStageBar() {
-    const bar = document.getElementById('wo-stage-bar');
-    const stages = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
+function getVisibleStagesForCurrentArea() {
+    const allStages = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
         ? currentRevision.active_stages
         : ['PRODUCTION', 'SHIPPING'];
 
+    if (currentWorkArea === 'PRODUCTION') {
+        return allStages.filter(s => ['PRODUCTION', 'DEBURRING', 'ASSEMBLY'].includes(s));
+    }
+    if (currentWorkArea === 'POST') {
+        return allStages.filter(s => ['POST1', 'POST2'].includes(s));
+    }
+    return allStages.filter(s => s === 'SHIPPING');
+}
+function renderStageBar() {
+    const bar = document.getElementById('wo-stage-bar');
+    const stages = getVisibleStagesForCurrentArea();
+
+    if (stages.length === 0) {
+        bar.style.display = 'none';
+        return;
+    }
+
     if (!stages.includes(currentStageKey)) currentStageKey = stages[0];
 
-    bar.innerHTML = `<span style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:#475569; margin-right:4px;">Työvaiheet:</span>`;
+    const areaTag = currentWorkArea === 'PRODUCTION' ? '🏭 Tuotanto'
+        : (currentWorkArea === 'POST' ? '🎨 Jälkikäsittely' : '🧼 Pesu & Lähetys');
+
+    bar.style.display = 'flex';
+    bar.innerHTML = `<span style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#1e293b; margin-right:6px;">${areaTag}:</span>`;
+
     stages.forEach(stKey => {
         const label = getStageLabel(stKey);
         const stageChecks = woAllInspections.filter(i => (i.inspection_type || 'PRODUCTION') === stKey || (stKey === 'PRODUCTION' && i.inspection_type === 'Sarjatarkastus'));
@@ -521,9 +402,10 @@ function selectWorkOrderStage(stageKey) {
     document.getElementById('stage-sheet-title').textContent = getStageLabel(stageKey);
     document.getElementById('setup-bar-wrapper').style.display = stageKey === 'PRODUCTION' ? 'flex' : 'none';
 
+    const showMachineCol = (currentWorkArea === 'PRODUCTION');
     currentSpecs = currentAllSpecs.filter(s => (s.stage || 'PRODUCTION') === stageKey);
 
-    let headHtml = `<tr><th>Aika</th><th>Työ / Kone</th>`;
+    let headHtml = `<tr><th>Aika</th><th>${showMachineCol ? 'Työ / Kone' : 'Työnumero'}</th>`;
     currentSpecs.forEach(s => {
         if (isCheckSpec(s)) {
             headHtml += `<th>${escapeHtml(s.measure_name)}<span class="th-tol">Kuittaus (Kyllä / Ei)</span></th>`;
@@ -533,33 +415,35 @@ function selectWorkOrderStage(stageKey) {
             headHtml += `<th>${escapeHtml(s.measure_name)}<span class="th-tol">${s.nominal_value} (${min}..${max} ${escapeHtml(s.unit)})</span></th>`;
         }
     });
-    headHtml += `
-        <th>Huomiot / Poikkeaman syy</th>
-        <th style="width:120px;">Erotteluun</th>
-        <th style="width:95px;">Tila</th>
-        <th style="width:80px; text-align:center;">Kirjaaja</th>
-        <th style="width:85px; text-align:right;">Toiminto</th>
-    </tr>`;
+    headHtml += '<th>Huomiot / Poikkeaman syy</th><th style="width:120px;">Erotteluun</th><th style="width:95px;">Tila</th><th style="width:80px; text-align:center;">Kirjaaja</th><th style="width:85px; text-align:right;">Toiminto</th></tr>';
     document.getElementById('sheet-head').innerHTML = headHtml;
 
     renderStageBar();
     loadWorkOrderHistory(currentHistoryMode);
 }
-
 async function openWorkOrder(wo) {
     currentWorkOrder = wo;
     const mBadge = document.getElementById('header-machine-badge');
-    mBadge.textContent = wo.machine_id || '-';
-    mBadge.style.display = 'inline-block';
-    document.title = `${wo.machine_id || 'QC'} | ${wo.work_order_id} – Koneistamo QC`;
+    if (currentWorkArea === 'PRODUCTION') {
+        mBadge.textContent = wo.machine_id || '-';
+        mBadge.style.display = 'inline-block';
+    } else {
+        mBadge.textContent = currentWorkArea === 'POST' ? 'JÄLKIKÄS.' : 'LÄHETYS';
+        mBadge.style.display = 'inline-block';
+    }
+    document.title = `${wo.work_order_id} – Koneistamo QC`;
 
     currentHistoryMode = 'wo';
     document.getElementById('view-start').classList.remove('active');
     document.getElementById('view-measure').classList.add('active');
 
+    const machineDetailHtml = currentWorkArea === 'PRODUCTION'
+        ? `<div><span>Kone (ERP)</span><strong>${escapeHtml(wo.machine_id || '-')}</strong></div>`
+        : '';
+
     document.getElementById('erp-details').innerHTML = `
         <div><span>Työnumero</span><strong>${escapeHtml(wo.work_order_id)}</strong></div>
-        <div><span>Kone (ERP)</span><strong>${escapeHtml(wo.machine_id || '-')}</strong></div>
+        ${machineDetailHtml}
         <div><span>Tuotekoodi</span><strong>${escapeHtml(wo.product_code)}</strong></div>
         <div><span>Nimike</span><strong>${escapeHtml(wo.product_name)}</strong></div>
         <div><span>Eräkoko</span><strong>${wo.batch_size || '-'} kpl</strong></div>
@@ -579,10 +463,8 @@ async function openWorkOrder(wo) {
     updateSetupBar();
     updateClaimBar();
 
-    const stages = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
-        ? currentRevision.active_stages
-        : ['PRODUCTION', 'SHIPPING'];
-    currentStageKey = stages[0];
+    const visibleStages = getVisibleStagesForCurrentArea();
+    currentStageKey = visibleStages[0] || 'PRODUCTION';
 
     selectWorkOrderStage(currentStageKey);
     loadSortingSignals('wo');
@@ -644,10 +526,11 @@ async function loadWorkOrderHistory(mode) {
                 ? ` <span style="font-size:0.7rem; background:#e2e8f0; padding:1px 4px; border-radius:2px;">${escapeHtml(row.product_code)}</span>`
                 : '';
 
-            let cellsHtml = `
-                <td>${dt}</td>
-                <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong>${revTag}</td>
-            `;
+            const woColHtml = (currentWorkArea === 'PRODUCTION')
+                ? `<strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong>${revTag}`
+                : `<strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong>${revTag}`;
+
+            let cellsHtml = `<td>${dt}</td><td>${woColHtml}</td>`;
 
             currentSpecs.forEach(spec => {
                 const found = (row.measurements || []).find(m => m.name === spec.measure_name);
@@ -667,13 +550,9 @@ async function loadWorkOrderHistory(mode) {
             const sortHtml = row.needs_sorting ? `<span style="color:#b91c1c; font-weight:700;">~${row.sorting_qty || '?'} kpl</span>` : '<span style="color:#94a3b8;">-</span>';
             const statusText = row.is_passed ? `<span style="color:#15803d; font-weight:700;">OK</span>` : `<span style="color:#b91c1c; font-weight:700;">POIKKEAMA</span>`;
 
-            cellsHtml += `
-                <td>${noteHtml}</td>
-                <td>${sortHtml}</td>
-                <td>${statusText}</td>
-                <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${escapeHtml(initials)}</td>
-                <td style="text-align:right;"><button class="btn-edit" onclick="openMeasureModal(${rIdx})">Muokkaa</button></td>
-            `;
+            cellsHtml += `<td>${noteHtml}</td><td>${sortHtml}</td><td>${statusText}</td>` +
+                `<td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${escapeHtml(initials)}</td>` +
+                `<td style="text-align:right;"><button class="btn-edit" onclick="openMeasureModal(${rIdx})">Muokkaa</button></td>`;
             tr.innerHTML = cellsHtml;
             tbody.appendChild(tr);
         });
@@ -683,7 +562,6 @@ async function loadWorkOrderHistory(mode) {
         tbody.innerHTML = `<tr><td colspan="${currentSpecs.length + 7}" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
-
 function renderTrendPanel() {
     const panel = document.getElementById('trend-panel');
     const btnsDiv = document.getElementById('trend-measure-btns');
@@ -721,7 +599,7 @@ function renderTrendPanel() {
     const points = [...currentHistoryRows].reverse().map(row => {
         const m = (row.measurements || []).find(item => item.name === spec.measure_name);
         if (!m) return null;
-        return { val: Number(m.value), ok: m.ok, dt: new Date(row.created_at).toLocaleString('fi-FI'), wo: row.work_order_id, op: formatOperatorInitials(row.operator_name) };
+        return { val: Number(m.value), ok: m.ok, dt: new Date(row.created_at).toLocaleString('fi-FI'), wo: row.work_order_id };
     }).filter(Boolean);
 
     if (points.length === 0) {
@@ -733,48 +611,34 @@ function renderTrendPanel() {
     const vals = points.map(p => p.val);
     const avgVal = vals.reduce((a, b) => a + b, 0) / vals.length;
     const diffFromNom = vals[vals.length - 1] - nom;
-    statsDiv.innerHTML = `
-        <span>Nimellis: <b>${nom.toFixed(3)}</b></span>
-        <span>Keskiarvo: <b>${avgVal.toFixed(3)}</b></span>
-        <span>Min / Max: <b>${Math.min(...vals).toFixed(3)} .. ${Math.max(...vals).toFixed(3)}</b></span>
-        <span>Viimeisin ero: <b>${diffFromNom >= 0 ? '+' : ''}${diffFromNom.toFixed(3)} ${escapeHtml(spec.unit)}</b></span>
-    `;
+    statsDiv.innerHTML = `<span>Nimellis: <b>${nom.toFixed(3)}</b></span><span>Keskiarvo: <b>${avgVal.toFixed(3)}</b></span><span>Min / Max: <b>${Math.min(...vals).toFixed(3)} .. ${Math.max(...vals).toFixed(3)}</b></span><span>Viimeisin ero: <b>${diffFromNom >= 0 ? '+' : ''}${diffFromNom.toFixed(3)} ${escapeHtml(spec.unit)}</b></span>`;
 
     const W = 900, H = 175, padL = 65, padR = 25, padT = 20, padB = 26;
     const allY = [...vals, minTol, maxTol];
     const dataMin = Math.min(...allY), dataMax = Math.max(...allY);
     const marginY = (dataMax - dataMin) * 0.15 || 0.05;
     const yLow = dataMin - marginY, yHigh = dataMax + marginY;
-
     const toY = v => padT + ((yHigh - v) / (yHigh - yLow)) * (H - padT - padB);
     const toX = idx => points.length === 1 ? (padL + (W - padL - padR) / 2) : padL + (idx / (points.length - 1)) * (W - padL - padR);
     const yMaxLine = toY(maxTol), yMinLine = toY(minTol), yNomLine = toY(nom);
     const polyPoints = points.map((p, i) => `${toX(i).toFixed(1)},${toY(p.val).toFixed(1)}`).join(' ');
     const circlesHtml = points.map((p, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(p.val).toFixed(1)}" r="5" fill="${p.ok ? '#15803d' : '#b91c1c'}" stroke="#ffffff" stroke-width="1.5"><title>${p.dt} | Työ: ${p.wo} | Arvo: ${p.val} ${spec.unit}</title></circle>`).join('');
 
-    chartBox.innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:175px; display:block;">
-            <rect x="${padL}" y="${yMaxLine}" width="${W - padL - padR}" height="${Math.max(1, yMinLine - yMaxLine)}" fill="#f0fdf4" opacity="0.7"/>
-            <line x1="${padL}" y1="${yMaxLine}" x2="${W - padR}" y2="${yMaxLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>
-            <text x="${padL - 6}" y="${yMaxLine + 4}" text-anchor="end" fill="#dc2626" font-size="10" font-family="Consolas,monospace" font-weight="bold">${maxTol.toFixed(3)}</text>
-            <line x1="${padL}" y1="${yNomLine}" x2="${W - padR}" y2="${yNomLine}" stroke="#64748b" stroke-width="1" stroke-dasharray="2,3"/>
-            <text x="${padL - 6}" y="${yNomLine + 4}" text-anchor="end" fill="#475569" font-size="10" font-family="Consolas,monospace">${nom.toFixed(3)}</text>
-            <line x1="${padL}" y1="${yMinLine}" x2="${W - padR}" y2="${yMinLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>
-                chartBox.innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:175px; display:block;">
-            <rect x="${padL}" y="${yMaxLine}" width="${W - padL - padR}" height="${Math.max(1, yMinLine - yMaxLine)}" fill="#f0fdf4" opacity="0.7"/>
-            <line x1="${padL}" y1="${yMaxLine}" x2="${W - padR}" y2="${yMaxLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>
-            <text x="${padL - 6}" y="${yMaxLine + 4}" text-anchor="end" fill="#dc2626" font-size="10" font-family="Consolas,monospace" font-weight="bold">${maxTol.toFixed(3)}</text>
-            <line x1="${padL}" y1="${yNomLine}" x2="${W - padR}" y2="${yNomLine}" stroke="#64748b" stroke-width="1" stroke-dasharray="2,3"/>
-            <text x="${padL - 6}" y="${yNomLine + 4}" text-anchor="end" fill="#475569" font-size="10" font-family="Consolas,monospace">${nom.toFixed(3)}</text>
-            <line x1="${padL}" y1="${yMinLine}" x2="${W - padR}" y2="${yMinLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>
-            <text x="${padL - 6}" y="${yMinLine + 4}" text-anchor="end" fill="#dc2626" font-size="10" font-family="Consolas,monospace" font-weight="bold">${minTol.toFixed(3)}</text>
-            <polyline fill="none" stroke="#1e293b" stroke-width="2" points="${polyPoints}"/>
-            ${circlesHtml}
-            <text x="${padL}" y="${H - 6}" fill="#64748b" font-size="10">${points[0].dt}</text>
-            <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#64748b" font-size="10">${points[points.length - 1].dt} (${points.length} mittausta)</text>
-        </svg>
-    `;
+    chartBox.innerHTML = [
+        `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:175px; display:block;">`,
+        `<rect x="${padL}" y="${yMaxLine}" width="${W - padL - padR}" height="${Math.max(1, yMinLine - yMaxLine)}" fill="#f0fdf4" opacity="0.7"/>`,
+        `<line x1="${padL}" y1="${yMaxLine}" x2="${W - padR}" y2="${yMaxLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>`,
+        `<text x="${padL - 6}" y="${yMaxLine + 4}" text-anchor="end" fill="#dc2626" font-size="10" font-family="Consolas,monospace" font-weight="bold">${maxTol.toFixed(3)}</text>`,
+        `<line x1="${padL}" y1="${yNomLine}" x2="${W - padR}" y2="${yNomLine}" stroke="#64748b" stroke-width="1" stroke-dasharray="2,3"/>`,
+        `<text x="${padL - 6}" y="${yNomLine + 4}" text-anchor="end" fill="#475569" font-size="10" font-family="Consolas,monospace">${nom.toFixed(3)}</text>`,
+        `<line x1="${padL}" y1="${yMinLine}" x2="${W - padR}" y2="${yMinLine}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,4"/>`,
+        `<text x="${padL - 6}" y="${yMinLine + 4}" text-anchor="end" fill="#dc2626" font-size="10" font-family="Consolas,monospace" font-weight="bold">${minTol.toFixed(3)}</text>`,
+        `<polyline fill="none" stroke="#1e293b" stroke-width="2" points="${polyPoints}"/>`,
+        circlesHtml,
+        `<text x="${padL}" y="${H - 6}" fill="#64748b" font-size="10">${points[0].dt}</text>`,
+        `<text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#64748b" font-size="10">${points[points.length - 1].dt} (${points.length} mittausta)</text>`,
+        `</svg>`
+    ].join('');
 }
 function formatCaseNumber(rowId) {
     if (!rowId) return 'ERO-?';
@@ -818,22 +682,19 @@ async function loadSortingSignals(mode) {
 
             const tr = document.createElement('tr');
             tr.style.background = '#fef2f2';
-            tr.innerHTML = `
-                <td><span style="background:#991b1b; color:#ffffff; font-family:Consolas,monospace; font-weight:800; padding:3px 7px; border-radius:2px; font-size:0.82rem;">${escapeHtml(caseNo)}</span></td>
-                <td>${dt}</td>
-                <td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong><br><span style="font-size:0.74rem; color:#475569;">${escapeHtml(row.product_code)}</span></td>
-                <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>
-                <td>${scopeLabel}</td>
-                <td style="font-family:Consolas,monospace; font-weight:700; color:#b91c1c;">${qtyText}</td>
-                <td style="color:#0f172a;">${escapeHtml(instrText)}</td>
-            `;
+            tr.innerHTML = `<td><span style="background:#991b1b; color:#ffffff; font-family:Consolas,monospace; font-weight:800; padding:3px 7px; border-radius:2px; font-size:0.82rem;">${escapeHtml(caseNo)}</span></td>` +
+                `<td>${dt}</td>` +
+                `<td><strong style="font-family:Consolas,monospace;">${escapeHtml(row.machine_id)}</strong> &bull; <strong style="font-family:Consolas,monospace;">${escapeHtml(row.work_order_id)}</strong><br><span style="font-size:0.74rem; color:#475569;">${escapeHtml(row.product_code)}</span></td>` +
+                `<td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>` +
+                `<td>${scopeLabel}</td>` +
+                `<td style="font-family:Consolas,monospace; font-weight:700; color:#b91c1c;">${qtyText}</td>` +
+                `<td style="color:#0f172a;">${escapeHtml(instrText)}</td>`;
             tbody.appendChild(tr);
         });
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="7" style="color:#b91c1c;">Virhe: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
-
 let productGuides = {};
 let activeGuideIndex = 0;
 
@@ -858,6 +719,7 @@ function renderGuideTabs() {
         bar.appendChild(btn);
     });
 }
+
 function renderGuideViewer() {
     const guides = getGuidesForCurrentProduct();
     const viewer = document.getElementById('guide-viewer-area');
@@ -876,16 +738,14 @@ function renderGuideViewer() {
             return `<li><strong>Mitta ${i + 1} (${escapeHtml(s.measure_name)}):</strong> ${s.nominal_value} ${escapeHtml(s.unit)} (${min} .. ${max})</li>`;
         }).join('');
 
-        viewer.innerHTML = `
-            <div style="background:#ffffff; border:1px solid #94a3b8; padding:1.2rem; max-width:520px; width:100%; border-radius:3px;">
-                <div style="font-size:0.75rem; font-weight:700; color:#475569; text-transform:uppercase;">Työpiirustus & Ohje – ${escapeHtml(getStageLabel(currentStageKey))}</div>
-                <div style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-bottom:10px; border-bottom:1px solid #cbd5e1; padding-bottom:6px;">${escapeHtml(currentWorkOrder.product_code)} – ${escapeHtml(currentWorkOrder.product_name)}</div>
-                <ul style="margin:0 0 10px 1.2rem; padding:0; font-size:0.84rem; line-height:1.6;">${specListHtml || '<li>Ei määriteltyjä mittoja tälle vaiheelle.</li>'}</ul>
-                <div style="font-size:0.76rem; color:#475569; background:#f1f5f9; padding:8px; border-radius:2px;">
-                    Voit tuoda oman <strong>.pdf</strong>- tai <strong>.jpg/.png</strong>-ohjeen yläkulman <em>"+ Tuo ohje"</em> -napista.
-                </div>
-            </div>
-        `;
+        viewer.innerHTML = [
+            `<div style="background:#ffffff; border:1px solid #94a3b8; padding:1.2rem; max-width:520px; width:100%; border-radius:3px;">`,
+            `<div style="font-size:0.75rem; font-weight:700; color:#475569; text-transform:uppercase;">Työpiirustus & Ohje – ${escapeHtml(getStageLabel(currentStageKey))}</div>`,
+            `<div style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-bottom:10px; border-bottom:1px solid #cbd5e1; padding-bottom:6px;">${escapeHtml(currentWorkOrder.product_code)} – ${escapeHtml(currentWorkOrder.product_name)}</div>`,
+            `<ul style="margin:0 0 10px 1.2rem; padding:0; font-size:0.84rem; line-height:1.6;">${specListHtml || '<li>Ei määriteltyjä mittoja tälle vaiheelle.</li>'}</ul>`,
+            `<div style="font-size:0.76rem; color:#475569; background:#f1f5f9; padding:8px; border-radius:2px;">Voit tuoda oman <strong>.pdf</strong>- tai <strong>.jpg/.png</strong>-ohjeen yläkulman <em>"+ Tuo ohje"</em> -napista.</div>`,
+            `</div>`
+        ].join('');
     }
 }
 
@@ -900,7 +760,6 @@ function handleGuideUpload(input) {
     renderGuideViewer();
     input.value = '';
 }
-
 function handleInitialsInput(input) {
     input.value = input.value.replace(/[^a-zA-ZäöåÄÖÅ]/g, '').toUpperCase();
     const code = input.value;
@@ -966,30 +825,18 @@ function openMeasureModal(historyRowIndex) {
         card.className = 'measure-card';
 
         if (isCheckSpec(s)) {
-            card.innerHTML = `
-                <div class="measure-card-head">
-                    <strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong>
-                    <span style="font-size:0.74rem; color:#475569;">Kuittausvaatimus</span>
-                </div>
-                <input type="hidden" id="modal-mval-${idx}" value="">
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:4px;">
-                    <button type="button" id="modal-bool-yes-${idx}" class="btn" style="padding:8px; font-weight:700; font-size:0.85rem;" onclick="selectModalBool(${idx}, 1)">✓ KYLLÄ (OK)</button>
-                    <button type="button" id="modal-bool-no-${idx}" class="btn" style="padding:8px; font-weight:700; font-size:0.85rem;" onclick="selectModalBool(${idx}, 0)">✕ EI (Poikkeama)</button>
-                </div>
-            `;
+            card.innerHTML = `<div class="measure-card-head"><strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong><span style="font-size:0.74rem; color:#475569;">Kuittausvaatimus</span></div>` +
+                `<input type="hidden" id="modal-mval-${idx}" value="">` +
+                `<div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:4px;">` +
+                `<button type="button" id="modal-bool-yes-${idx}" class="btn" style="padding:8px; font-weight:700; font-size:0.85rem;" onclick="selectModalBool(${idx}, 1)">✓ KYLLÄ (OK)</button>` +
+                `<button type="button" id="modal-bool-no-${idx}" class="btn" style="padding:8px; font-weight:700; font-size:0.85rem;" onclick="selectModalBool(${idx}, 0)">✕ EI (Poikkeama)</button></div>`;
             listDiv.appendChild(card);
             if (existing) selectModalBool(idx, Number(existing.value) === 1 || existing.ok ? 1 : 0);
         } else {
             const min = (Number(s.nominal_value) + Number(s.tol_minus)).toFixed(3);
             const max = (Number(s.nominal_value) + Number(s.tol_plus)).toFixed(3);
-            card.innerHTML = `
-                <div class="measure-card-head">
-                    <strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong>
-                    <span style="font-family:Consolas,monospace; font-size:0.76rem; color:#475569;">Nimellis: <b>${s.nominal_value}</b> (${min} .. ${max} ${escapeHtml(s.unit)})</span>
-                </div>
-                <input type="number" step="0.001" id="modal-mval-${idx}" class="m-input" placeholder="${s.nominal_value}"
-                       value="${existing ? existing.value : ''}" oninput="checkModalCellTol(${min}, ${max}, this)">
-            `;
+            card.innerHTML = `<div class="measure-card-head"><strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(s.measure_name)}</strong><span style="font-family:Consolas,monospace; font-size:0.76rem; color:#475569;">Nimellis: <b>${s.nominal_value}</b> (${min} .. ${max} ${escapeHtml(s.unit)})</span></div>` +
+                `<input type="number" step="0.001" id="modal-mval-${idx}" class="m-input" placeholder="${s.nominal_value}" value="${existing ? existing.value : ''}" oninput="checkModalCellTol(${min}, ${max}, this)">`;
             listDiv.appendChild(card);
             if (existing) checkModalCellTol(Number(min), Number(max), card.querySelector('input'));
         }
@@ -1113,7 +960,6 @@ async function saveModalInspection() {
         btn.textContent = editingRowId !== null ? 'TALLENNA MUUTOKSET' : 'TALLENNA MITTAUS';
     }
 }
-
 let selectedSearchGroups = new Set();
 
 function updateSearchGroupButtons() {
@@ -1172,28 +1018,25 @@ async function searchDatabase() {
             return;
         }
 
-        tbody.innerHTML = '';
-        data.forEach(row => {
+        tbody.innerHTML = data.map(row => {
             const dt = new Date(row.created_at).toLocaleString('fi-FI');
             const measuresStr = (row.measurements || []).map(m => {
                 const displayVal = isCheckSpec(m) ? (Number(m.value) === 1 || m.ok ? '✓ KYLLÄ' : '✕ EI') : m.value;
                 return `<span style="color:${m.ok ? '#15803d' : '#b91c1c'}">${escapeHtml(m.name)}: <b>${displayVal}</b></span>`;
             }).join('<br>');
 
-            tbody.innerHTML += `
-                <tr>
-                    <td>${dt}</td>
-                    <td><b>${escapeHtml(row.work_order_id)}</b></td>
-                    <td>${escapeHtml(row.product_code)}</td>
-                    <td style="font-size:0.75rem; font-weight:600;">${escapeHtml(formatStageBadge(row.inspection_type))}</td>
-                    <td>${escapeHtml(row.machine_id)}</td>
-                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>
-                    <td>${row.is_passed ? '<span style="color:#15803d; font-weight:700;">OK</span>' : '<span style="color:#b91c1c; font-weight:700;">POIKKEAMA</span>'}</td>
-                    <td>${measuresStr}</td>
-                    <td>${escapeHtml(row.notes) || '-'}</td>
-                </tr>
-            `;
-        });
+            return `<tr>` +
+                `<td>${dt}</td>` +
+                `<td><b>${escapeHtml(row.work_order_id)}</b></td>` +
+                `<td>${escapeHtml(row.product_code)}</td>` +
+                `<td style="font-size:0.75rem; font-weight:600;">${escapeHtml(formatStageBadge(row.inspection_type))}</td>` +
+                `<td>${escapeHtml(row.machine_id)}</td>` +
+                `<td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>` +
+                `<td>${row.is_passed ? '<span style="color:#15803d; font-weight:700;">OK</span>' : '<span style="color:#b91c1c; font-weight:700;">POIKKEAMA</span>'}</td>` +
+                `<td>${measuresStr}</td>` +
+                `<td>${escapeHtml(row.notes) || '-'}</td>` +
+            `</tr>`;
+        }).join('');
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="9" style="color:var(--err)">Virhe haussa: ${escapeHtml(err.message)}</td></tr>`;
     }
@@ -1234,28 +1077,6 @@ function toggleReportAck(woId) {
     localStorage.setItem('qc_ack_alerts', JSON.stringify(acknowledgedReportAlerts));
     loadManagerReport();
 }
-
-async function loadManagerReport() {
-    const tbody = document.getElementById('report-body');
-    const ackCard = document.getElementById('report-ack-card');
-    const ackBody = document.getElementById('report-ack-body');
-    const ackCount = document.getElementById('ack-count');
-    const onlyAlerts = document.getElementById('only-alerts-chk').checked;
-
-    tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">Lasketaan raporttia ERP- ja mittauskannasta...</td></tr>';
-
-    try {
-        const [orders, shiftLogs, inspections] = await Promise.all([
-            sbFetch('work_orders?select=*'),
-            sbFetch('erp_shift_logs?select=*'),
-            sbFetch('inspections?select=*')
-        ]);
-
-        const activeRows = [];
-        const ackRows = [];
-
-        orders.forEach(wo => {
-            if (selectedReportGroups.size > 0) {
 
 async function loadManagerReport() {
     const tbody = document.getElementById('report-body');
@@ -1335,6 +1156,7 @@ async function loadManagerReport() {
                     `<td><strong>${escapeHtml(r.wo.product_code)}</strong> – ${escapeHtml(r.wo.product_name)}</td>` +
                     `<td style="text-align:right; font-family:Consolas,monospace;">${r.goodQty} kpl</td>` +
                     `<td style="text-align:right; font-family:Consolas,monospace; color:${r.scrapQty > 0 ? '#b91c1c' : '#475569'}; font-weight:${r.scrapQty > 0 ? '700' : '400'};">${r.scrapQty} kpl</td>` +
+
                     `<td style="text-align:right; font-family:Consolas,monospace; font-weight:700;">${r.totalProduced} kpl</td>` +
                     `<td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${r.actualChecks} / ${r.requiredChecks} kpl</td>` +
                     `<td>${statusHtml}</td>` +
@@ -1366,4 +1188,3 @@ async function loadManagerReport() {
         tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
-
