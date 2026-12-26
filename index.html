@@ -84,6 +84,14 @@
         </div>
 
         <div id="claim-alert-bar" style="display:none; background:#fef3c7; border:1px solid #f59e0b; border-left:4px solid #d97706; color:#78350f; padding:0.45rem 0.8rem; border-radius:2px; margin-bottom:0.6rem; font-size:0.8rem;"></div>
+    <!-- AQL-TOIMINTOPAINIKE & KERTYMÄ TYÖMÄÄRÄIMELLÄ -->
+<div id="aql-action-bar" style="display:none; background:#eff6ff; border:1px solid #93c5fd; border-left:5px solid #1d4ed8; padding:0.65rem 0.9rem; border-radius:2px; margin-bottom:0.6rem; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <div id="aql-bar-info"></div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button class="btn" id="btn-view-aql" style="display:none; background:#ffffff; border-color:#1d4ed8; color:#1e3a8a; font-weight:700;" onclick="openAqlHistoryModal()">📋 Tarkastele AQL-mittauksia (<span id="aql-done-count">0</span>)</button>
+        <button class="btn" id="btn-do-aql" style="background:#1d4ed8; color:#ffffff; border-color:#1e40af; font-weight:700; padding:6px 14px;" onclick="openAqlModal()">📊 Tee AQL-mittaus</button>
+    </div>
+</div>
 
         <div class="card" style="padding: 1rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem;">
@@ -342,6 +350,39 @@
             <div style="display:flex; gap:8px;">
                 <button class="btn" onclick="closeMeasureModal()" style="padding:7px 14px;">Peruuta</button>
                 <button class="btn-new-measure" id="modal-save-btn" onclick="saveModalInspection()">TALLENNA MITTAUS</button>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- AQL-MITTAUSIKKUNA -->
+<div id="aql-modal" class="modal-backdrop">
+    <div class="modal-window" style="max-width: 1120px;">
+        <div class="modal-header" style="background:#1e3a8a;">
+            <h3 id="aql-modal-title">📊 AQL-mittaus (Vuoron osuus)</h3>
+            <button class="btn" onclick="closeAqlModal()" style="background:#1e293b; color:#fff; border-color:#475569;">✕ Sulje</button>
+        </div>
+
+        <div class="modal-top-strip">
+            <div class="operator-box">
+                <div>
+                    <span style="display:block; font-size:0.68rem; font-weight:700; text-transform:uppercase; color:#475569;">Tarkastajan tunnus *</span>
+                    <input type="text" id="aql-initials" class="initials-input" maxlength="4" placeholder="esim. TT" oninput="handleAqlInitials(this)">
+                </div>
+                <div style="border-left:1px solid #cbd5e1; padding-left:10px;">
+                    <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#475569;">Vahvistettu nimi</span>
+                    <strong id="aql-operator-name" style="font-size:0.95rem; color:#b91c1c;">Syötä kirjainmerkki</strong>
+                </div>
+            </div>
+            <div id="aql-wo-summary" style="font-family:Consolas,monospace; font-size:0.86rem;"></div>
+        </div>
+
+        <div style="padding:1rem; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:14px;" id="aql-modal-body"></div>
+
+        <div class="modal-footer">
+            <div id="aql-overall-verdict" style="font-weight:800; font-size:0.95rem;"></div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn" onclick="closeAqlModal()">Sulje</button>
+                <button class="btn-new-measure" id="aql-save-btn" style="background:#1d4ed8; border-color:#1e40af;" onclick="saveAqlInspection()">TALLENNA AQL-MITTAUS</button>
             </div>
         </div>
     </div>
