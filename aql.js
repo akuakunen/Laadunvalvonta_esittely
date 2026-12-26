@@ -76,7 +76,8 @@ function calculateAqlPlan(batchSize, level = 'II', aqlVal = '1.0', fixedQty = nu
         }
     }
 
-    const pair = entry.ac[aqlVal] ||;
+        const pair = entry.ac[aqlVal] || Array.of(0, 1);
+
     return {
         code: code,
         sampleSize: Math.min(lot, entry.n),
