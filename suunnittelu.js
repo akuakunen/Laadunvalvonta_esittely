@@ -239,6 +239,20 @@ function getStageDisplayTitle(st) {
     if (st.key === 'POST2' && currentPlan.post2_name) return `5. ${currentPlan.post2_name}`;
     return st.label;
 }
+
+
+
+function toggleAqlRow(stageKey, idx, isAql) {
+    const item = currentSpecsByStage[stageKey][idx];
+    item.is_aql = isAql;
+    if (isAql) {
+        item.aql_level = item.aql_level || 'II';
+        item.aql_value = item.aql_value || '1.0';
+        item.aql_input_mode = item.aql_input_mode || ((item.unit || '').toUpperCase() === 'OK/NOK' ? 'COUNTER' : 'BOTH');
+    }
+    renderStageEditors();
+}
+
 function renderStageEditors() {
     const container = document.getElementById('stage-editors-container');
     container.innerHTML = '';
@@ -256,31 +270,80 @@ function renderStageEditors() {
 
         let rowsHtml = '';
         if (list.length === 0) {
-            rowsHtml = `<tr><td colspan="6" style="color:var(--text-muted);">Ei vielä tarkastuskohteita tässä vaiheessa.</td></tr>`;
+            rowsHtml = `<tr><td colspan="7" style="color:var(--text-muted);">Ei vielä tarkastuskohteita tässä vaiheessa.</td></tr>`;
         } else {
             list.forEach((item, idx) => {
                 const isCheck = (item.unit || '').toUpperCase() === 'OK/NOK';
-                if (isCheck) {
-                    rowsHtml += `
-                        <tr>
-                            <td><input type="text" value="${escapeHtml(item.measure_name)}" oninput="updateSpecField('${st.key}', ${idx}, 'measure_name', this.value)" style="margin:0;"></td>
-                            <td colspan="3" style="color:#15803d; font-weight:600; font-size:0.76rem;">✓ Kuittausvaatimus (Kyllä / Ei)</td>
-                            <td><span class="pill-ok">OK/NOK</span></td>
-                            <td style="text-align:right;"><button class="btn" style="color:#b91c1c;" onclick="removeSpecRow('${st.key}', ${idx})">Poista</button></td>
-                        </tr>
-                    `;
-                } else {
-                    rowsHtml += `
-                        <tr>
-                            <td><input type="text" value="${escapeHtml(item.measure_name)}" oninput="updateSpecField('${st.key}', ${idx}, 'measure_name', this.value)" style="margin:0;"></td>
-                            <td><input type="number" step="0.001" value="${item.nominal_value ?? ''}" oninput="updateSpecField('${st.key}', ${idx}, 'nominal_value', this.value)" style="margin:0; text-align:right; font-family:Consolas,monospace;"></td>
-                            <td><input type="number" step="0.001" value="${item.tol_plus ?? ''}" oninput="updateSpecField('${st.key}', ${idx}, 'tol_plus', this.value)" style="margin:0; text-align:right; font-family:Consolas,monospace;"></td>
-                            <td><input type="number" step="0.001" value="${item.tol_minus ?? ''}" oninput="updateSpecField('${st.key}', ${idx}, 'tol_minus', this.value)" style="margin:0; text-align:right; font-family:Consolas,monospace;"></td>
-                            <td><input type="text" value="${escapeHtml(item.unit || 'mm')}" oninput="updateSpecField('${st.key}', ${idx}, 'unit', this.value)" style="margin:0; width:65px; text-align:center;"></td>
-                            <td style="text-align:right;"><button class="btn" style="color:#b91c1c;" onclick="removeSpecRow('${st.key}', ${idx})">Poista</button></td>
+                const isAql = Boolean(item.is_aql);
+
+                const mainRow = isCheck ? `
+                    <tr style="${isAql ? 'background:#eff6ff;' : ''}">
+                        <td><input type="text" value="${escapeHtml(item.measure_name)}" oninput="updateSpecField('${st.key}', ${idx}, 'measure_name', this.value)" style="margin:0;"></td>
+                        <td colspan="3" style="color:#15803d; font-weight:600; font-size:0.76rem;">✓ Kuittausvaatimus (OK / EI OK)</td>
+                        <td><span class="pill-ok">OK/NOK</span></td>
+                        <td style="text-align:center;">
+                            <label style="margin:0; cursor:pointer; font-weight:700; font-size:0.75rem; color:#1d4ed8; display:flex; align-items:center; justify-content:center; gap:4px;">
+                                <input type="checkbox" ${isAql ? 'checked' : ''} onchange="toggleAqlRow('${st.key}', ${idx}, this.checked)" style="width:auto; margin:0;"> AQL
+                            </label>
+                        </td>
+                        <td style="text-align:right;"><button class="btn" style="color:#b91c1c;" onclick="removeSpecRow('${st.key}', ${idx})">Poista</button></td>
+                    </tr>
+                ` : `
+                    <tr style="${isAql ? 'background:#eff6ff;' : ''}">
+                        <td><input type="text" value="${escapeHtml(item.measure_name)}" oninput="updateSpecField('${st.key}', ${idx}, 'measure_name', this.value)" style="margin:0;"></td>
+                        <td><input type="number" step="0.001" value="${item.nominal_value ?? ''}" oninput="updateSpecField('${st.key}', ${idx}, 'nominal_value', this.value)" style="margin:0; text-align:right; font-family:Consolas,monospace;"></td>
+                        <td><input type="number" step="0.001" value="${item.tol_plus ?? ''}" oninput="updateSpecField('${st.key}', ${idx}, 'tol_plus', this.value)" style="margin:0; text-align:right; font-family:Consolas,monospace;"></td>
+                        <td><input type="number" step="0.001" value="${item.tol_minus ?? ''}" oninput="updateSpecField('${st.key}', ${idx}, 'tol_minus', this.value)" style="margin:0; text-align:right; font-family:Consolas,monospace;"></td>
+                        <td><input type="text" value="${escapeHtml(item.unit || 'mm')}" oninput="updateSpecField('${st.key}', ${idx}, 'unit', this.value)" style="margin:0; width:65px; text-align:center;"></td>
+                        <td style="text-align:center;">
+                            <label style="margin:0; cursor:pointer; font-weight:700; font-size:0.75rem; color:#1d4ed8; display:flex; align-items:center; justify-content:center; gap:4px;">
+                                <input type="checkbox" ${isAql ? 'checked' : ''} onchange="toggleAqlRow('${st.key}', ${idx}, this.checked)" style="width:auto; margin:0;"> AQL
+                            </label>
+                        </td>
+                        <td style="text-align:right;"><button class="btn" style="color:#b91c1c;" onclick="removeSpecRow('${st.key}', ${idx})">Poista</button></td>
+                    </tr>
+                `;
+
+                let aqlConfigRow = '';
+                if (isAql) {
+                    const levelOpts = AQL_LEVELS.map(l => `<option value="${l.value}" ${(item.aql_level || 'II') === l.value ? 'selected' : ''}>${l.label}</option>`).join('');
+                    const valOpts = AQL_VALUES.map(v => `<option value="${v}" ${(item.aql_value || '1.0') === v ? 'selected' : ''}>AQL ${v}</option>`).join('');
+                    const isFixed = item.aql_level === 'FIXED';
+
+                    aqlConfigRow = `
+                        <tr style="background:#dbeafe; border-bottom:2px solid #93c5fd;">
+                            <td colspan="7" style="padding:6px 10px;">
+                                <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:0.76rem;">
+                                    <strong style="color:#1e3a8a;">📊 AQL-ASETUKSET (Koko valmistuserälle):</strong>
+                                    <div>
+                                        <span style="color:#1e40af; font-weight:600;">Tarkastustaso:</span>
+                                        <select style="width:auto; margin:0; padding:3px 6px;" onchange="updateSpecField('${st.key}', ${idx}, 'aql_level', this.value); renderStageEditors();">${levelOpts}</select>
+                                    </div>
+                                    ${isFixed ? `
+                                        <div>
+                                            <span style="color:#1e40af; font-weight:600;">Koko erän otanta (kpl):</span>
+                                            <input type="number" min="1" value="${item.aql_fixed_qty || 20}" style="width:75px; margin:0; padding:3px 6px; text-align:right; font-weight:700;" oninput="updateSpecField('${st.key}', ${idx}, 'aql_fixed_qty', this.value)">
+                                        </div>
+                                    ` : `
+                                        <div>
+                                            <span style="color:#1e40af; font-weight:600;">AQL-taso:</span>
+                                            <select style="width:auto; margin:0; padding:3px 6px; font-weight:700;" onchange="updateSpecField('${st.key}', ${idx}, 'aql_value', this.value)">${valOpts}</select>
+                                        </div>
+                                    `}
+                                    <div>
+                                        <span style="color:#1e40af; font-weight:600;">Kirjaustapa vuorossa:</span>
+                                        <select style="width:auto; margin:0; padding:3px 6px;" onchange="updateSpecField('${st.key}', ${idx}, 'aql_input_mode', this.value)">
+                                            <option value="COUNTER" ${item.aql_input_mode === 'COUNTER' ? 'selected' : ''}>1. Viallisten kpl-määrä (laskuri)</option>
+                                            ${!isCheck ? `<option value="VALUES" ${item.aql_input_mode === 'VALUES' ? 'selected' : ''}>2. Kappalekohtaiset mitta-arvot (1..N)</option>` : ''}
+                                            ${!isCheck ? `<option value="BOTH" ${item.aql_input_mode === 'BOTH' ? 'selected' : ''}>3. Molemmat (arvot + laskuri)</option>` : ''}
+                                        </select>
+                                    </div>
+                                </div>
+                            </td>
                         </tr>
                     `;
                 }
+                rowsHtml += mainRow + aqlConfigRow;
             });
         }
 
@@ -290,7 +353,7 @@ function renderStageEditors() {
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     ${quickBtnHtml}
                     <button class="btn btn-primary" onclick="addSpecRow('${st.key}', 'NUM')">+ Numeerinen mitta</button>
-                    <button class="btn" onclick="addSpecRow('${st.key}', 'CHECK')">+ OK/NOK -kuittaus</button>
+                    <button class="btn" onclick="addSpecRow('${st.key}', 'CHECK')">+ OK / EI OK -kuittaus</button>
                 </div>
             </div>
             <div style="overflow-x:auto;">
@@ -302,6 +365,7 @@ function renderStageEditors() {
                             <th style="width:110px; text-align:right;">+ Toleranssi</th>
                             <th style="width:110px; text-align:right;">- Toleranssi</th>
                             <th style="width:85px; text-align:center;">Yksikkö</th>
+                            <th style="width:70px; text-align:center;">Otanta</th>
                             <th style="width:75px; text-align:right;">Toiminto</th>
                         </tr>
                     </thead>
@@ -316,8 +380,8 @@ function renderStageEditors() {
 function addSpecRow(stageKey, kind) {
     if (!currentSpecsByStage[stageKey]) currentSpecsByStage[stageKey] = [];
     currentSpecsByStage[stageKey].push(kind === 'CHECK'
-        ? { measure_name: '', nominal_value: 1, tol_plus: 0, tol_minus: 0, unit: 'OK/NOK', stage: stageKey }
-        : { measure_name: '', nominal_value: 0, tol_plus: 0.05, tol_minus: -0.05, unit: 'mm', stage: stageKey }
+        ? { measure_name: '', nominal_value: 1, tol_plus: 0, tol_minus: 0, unit: 'OK/NOK', stage: stageKey, is_aql: false }
+        : { measure_name: '', nominal_value: 0, tol_plus: 0.05, tol_minus: -0.05, unit: 'mm', stage: stageKey, is_aql: false }
     );
     renderStageEditors();
 }
@@ -328,7 +392,7 @@ function applyQuickTemplate(stageKey) {
     tpl.forEach(item => {
         if (!currentSpecsByStage[stageKey].some(e => e.measure_name === item.measure_name)) {
             currentSpecsByStage[stageKey].push({
-                measure_name: item.measure_name, nominal_value: 1, tol_plus: 0, tol_minus: 0, unit: 'OK/NOK', stage: stageKey
+                measure_name: item.measure_name, nominal_value: 1, tol_plus: 0, tol_minus: 0, unit: 'OK/NOK', stage: stageKey, is_aql: false
             });
         }
     });
@@ -343,6 +407,7 @@ function removeSpecRow(stageKey, idx) {
     currentSpecsByStage[stageKey].splice(idx, 1);
     renderStageEditors();
 }
+
 async function copyFromAnotherProduct() {
     const sourceCode = prompt('Anna sen tuotekoodin nimi, jolta kopioidaan vaiheet ja mitat pohjaksi:', '');
     if (!sourceCode || !sourceCode.trim()) return;
@@ -384,7 +449,12 @@ async function copyFromAnotherProduct() {
                 tol_plus: sp.tol_plus,
                 tol_minus: sp.tol_minus,
                 unit: sp.unit,
-                stage: st
+                stage: st,
+                is_aql: Boolean(sp.is_aql),
+                aql_level: sp.aql_level || 'II',
+                aql_value: sp.aql_value || '1.0',
+                aql_fixed_qty: sp.aql_fixed_qty || null,
+                aql_input_mode: sp.aql_input_mode || 'COUNTER'
             });
         });
 
@@ -395,6 +465,10 @@ async function copyFromAnotherProduct() {
         alert('Virhe kopioinnissa: ' + err.message);
     }
 }
+
+
+
+
 
 async function saveFullPlan() {
     const productCode = document.getElementById('ed-product-code').value.trim();
@@ -441,7 +515,12 @@ async function saveFullPlan() {
                 nominal_value: isCheck ? 1 : Number(item.nominal_value || 0),
                 tol_plus: isCheck ? 0 : Number(item.tol_plus || 0),
                 tol_minus: isCheck ? 0 : Number(item.tol_minus || 0),
-                unit: isCheck ? 'OK/NOK' : (item.unit || 'mm')
+                unit: isCheck ? 'OK/NOK' : (item.unit || 'mm'),
+                is_aql: Boolean(item.is_aql),
+                aql_level: item.is_aql ? (item.aql_level || 'II') : null,
+                aql_value: item.is_aql ? (item.aql_value || '1.0') : null,
+                aql_fixed_qty: (item.is_aql && item.aql_level === 'FIXED') ? (parseInt(item.aql_fixed_qty, 10) || 10) : null,
+                aql_input_mode: item.is_aql ? (item.aql_input_mode || 'COUNTER') : null
             });
         }
     }
@@ -478,4 +557,5 @@ async function saveFullPlan() {
 }
 
 loadAllRevisions();
+
 
