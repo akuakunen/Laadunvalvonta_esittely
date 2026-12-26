@@ -403,7 +403,8 @@ function selectWorkOrderStage(stageKey) {
     document.getElementById('setup-bar-wrapper').style.display = stageKey === 'PRODUCTION' ? 'flex' : 'none';
 
     const showMachineCol = (currentWorkArea === 'PRODUCTION');
-    currentSpecs = currentAllSpecs.filter(s => (s.stage || 'PRODUCTION') === stageKey);
+   currentSpecs = currentAllSpecs.filter(s => (s.stage || 'PRODUCTION') === stageKey && !s.is_aql);
+
 
     let headHtml = `<tr><th>Aika</th><th>${showMachineCol ? 'Työ / Kone' : 'Työnumero'}</th>`;
     currentSpecs.forEach(s => {
@@ -466,9 +467,92 @@ async function openWorkOrder(wo) {
     const visibleStages = getVisibleStagesForCurrentArea();
     currentStageKey = visibleStages[0] || 'PRODUCTION';
 
-    selectWorkOrderStage(currentStageKey);
+   selectWorkOrderStage(currentStageKey);
     loadSortingSignals('wo');
+    updateAqlBar();
+    
+    
 }
+
+function getAqlSpecsForWo() {
+    return (currentAllSpecs || []).filter(s => Boolean(s.is_aql));
+}
+
+function getAqlInspectionsForWo() {
+    return (woAllInspections || []).filter(i => i.inspection_type === 'AQL');
+}
+
+function getAqlProgressForSpec(spec) {
+    const batchSize = (currentWorkOrder && currentWorkOrder.batch_size) || 50;
+    const plan = calculateAqlPlan(batchSize, spec.aql_level, spec.aql_value, spec.aql_fixed_qty);
+    const doneAqls = getAqlInspectionsForWo();
+
+    let inspectedTotal = 0;
+    let defectsTotal = 0;
+
+    doneAqls.forEach(row => {
+        const m = (row.measurements || []).find(item => item.spec_id === spec.id || item.measure_name === spec.measure_name);
+        if (m) {
+            inspectedTotal += Number(m.shift_qty || 0);
+            defectsTotal += Number(m.value || 0);
+        }
+    });
+
+    const remaining = Math.max(0, plan.sampleSize - inspectedTotal);
+    const isRejected = defectsTotal >= plan.re;
+    const isCompleted = inspectedTotal >= plan.sampleSize;
+
+    return { plan, inspectedTotal, defectsTotal, remaining, isRejected, isCompleted };
+}
+
+function updateAqlBar() {
+    const bar = document.getElementById('aql-action-bar');
+    const aqlSpecs = getAqlSpecsForWo();
+
+    if (!currentWorkOrder || aqlSpecs.length === 0) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    bar.style.display = 'flex';
+    const doneAqls = getAqlInspectionsForWo();
+    const viewBtn = document.getElementById('btn-view-aql');
+    const doBtn = document.getElementById('btn-do-aql');
+    const infoDiv = document.getElementById('aql-bar-info');
+    const batch = currentWorkOrder.batch_size || 50;
+
+    const progresses = aqlSpecs.map(s => ({ spec: s, ...getAqlProgressForSpec(s) }));
+    const anyRejected = progresses.some(p => p.isRejected);
+    const allCompleted = progresses.every(p => p.isCompleted);
+
+    let statusBadge = '<span style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd; padding:2px 7px; font-weight:800; border-radius:2px;">KESKEN / VUOROJAOKAINEN</span>';
+    if (anyRejected) {
+        statusBadge = '<span style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; padding:2px 7px; font-weight:800; border-radius:2px;">✕ HYLÄTTY (VIRHERAJA YLITETTY)</span>';
+    } else if (allCompleted) {
+        statusBadge = '<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:2px 7px; font-weight:800; border-radius:2px;">✓ HYVÄKSYTTY (KOKO ERÄ TÄYNNÄ)</span>';
+    }
+
+    const summaryLines = progresses.map(p =>
+        `<strong>${escapeHtml(p.spec.measure_name)}:</strong> tarkastettu <strong>${p.inspectedTotal} / ${p.plan.sampleSize} kpl</strong> (jäljellä ${p.remaining} kpl, virheet ${p.defectsTotal} / max ${p.plan.ac})`
+    ).join(' &nbsp;|&nbsp; ');
+
+    infoDiv.innerHTML = `
+        <div style="font-weight:800; color:#1e3a8a; font-size:0.88rem;">📊 AQL-OTANTASEURANTA (Valmistuserä: ${batch} kpl) ${statusBadge}</div>
+        <div style="font-size:0.78rem; color:#1e40af; margin-top:3px;">${summaryLines}</div>
+    `;
+
+    if (doneAqls.length > 0) {
+        viewBtn.style.display = 'inline-block';
+        document.getElementById('aql-done-count').textContent = doneAqls.length;
+        doBtn.textContent = allCompleted ? '+ Kirjaa lisä-AQL' : '📊 Tee vuoron AQL-mittaus';
+    } else {
+        viewBtn.style.display = 'none';
+        doBtn.textContent = '📊 Tee AQL-mittaus';
+    }
+}
+
+
+
 async function loadWorkOrderHistory(mode) {
     if (!currentWorkOrder) return;
     currentHistoryMode = mode;
