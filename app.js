@@ -705,6 +705,181 @@ function rebuildAqlItemInputs(idx) {
     recalcAqlItem(idx);
 }
 
+function setManualAqlVerdict(idx, isOk) {
+    activeAqlItems[idx].manualVerdict = isOk;
+    recalcAqlItem(idx);
+}
+
+function recalcAqlItem(idx) {
+    const item = activeAqlItems[idx];
+    let outOfTolCount = 0;
+
+    if (!item.isCheck && (item.mode === 'VALUES' || item.mode === 'BOTH')) {
+        for (let n = 0; n < item.shiftQty; n++) {
+            const inp = document.getElementById(`aql-val-${idx}-${n}`);
+            if (!inp || inp.value === '') {
+                if (inp) inp.className = 'm-input';
+                continue;
+            }
+            const v = parseFloat(inp.value);
+            const ok = v >= item.minTol && v <= item.maxTol;
+            inp.className = ok ? 'm-input valid' : 'm-input invalid';
+            if (!ok) outOfTolCount++;
+        }
+    }
+
+    const defInput = document.getElementById(`aql-defects-${idx}`);
+    let shiftDefects = outOfTolCount;
+    if (defInput) {
+        if (item.mode === 'BOTH' && outOfTolCount > Number(defInput.value)) {
+            defInput.value = outOfTolCount;
+        }
+        shiftDefects = parseInt(defInput.value, 10) || 0;
+    }
+
+    item.defectCount = shiftDefects;
+    const cumulativeDefects = item.prog.defectsTotal + shiftDefects;
+    const autoPassed = cumulativeDefects <= item.prog.plan.ac;
+    const finalPassed = item.manualVerdict !== null ? item.manualVerdict : autoPassed;
+    item.finalPassed = finalPassed;
+
+    const statusEl = document.getElementById(`aql-item-status-${idx}`);
+    statusEl.innerHTML = finalPassed
+        ? `<span style="color:#15803d;">✓ OK (Koko erän virheet yhteensä: ${cumulativeDefects} / sallittu ${item.prog.plan.ac})</span>`
+        : `<span style="color:#b91c1c;">✕ EI OK (Virheet yhteensä: ${cumulativeDefects} &ge; hylkäysraja ${item.prog.plan.re})</span>`;
+
+    const btnOk = document.getElementById(`aql-verdict-ok-${idx}`);
+    const btnNok = document.getElementById(`aql-verdict-nok-${idx}`);
+    btnOk.style.background = finalPassed ? '#15803d' : '#ffffff';
+    btnOk.style.color = finalPassed ? '#ffffff' : '#475569';
+    btnNok.style.background = !finalPassed ? '#b91c1c' : '#ffffff';
+    btnNok.style.color = !finalPassed ? '#ffffff' : '#475569';
+
+    updateOverallAqlVerdict();
+}
+
+function updateOverallAqlVerdict() {
+    const allOk = activeAqlItems.every(i => i.finalPassed);
+    const el = document.getElementById('aql-overall-verdict');
+    el.innerHTML = allOk
+        ? `<span style="color:#15803d;">VUORON TULOS: ✓ OK (HYVÄKSYTTY)</span>`
+        : `<span style="color:#b91c1c;">VUORON TULOS: ✕ EI OK (HYLÄTTY)</span>`;
+}
+
+async function saveAqlInspection() {
+    const code = document.getElementById('aql-initials').value.trim().toUpperCase();
+    if (!code || code.length < 2) {
+        alert('Syötä tarkastajan kirjainmerkki ennen tallennusta!');
+        document.getElementById('aql-initials').focus();
+        return;
+    }
+
+    const allOk = activeAqlItems.every(i => i.finalPassed);
+    const measuredData = activeAqlItems.map((item, idx) => {
+        const sampleValues = [];
+        if (!item.isCheck && (item.mode === 'VALUES' || item.mode === 'BOTH')) {
+            for (let n = 0; n < item.shiftQty; n++) {
+                const valStr = document.getElementById(`aql-val-${idx}-${n}`)?.value;
+                if (valStr !== '' && valStr !== undefined) sampleValues.push(parseFloat(valStr));
+            }
+        }
+        return {
+            spec_id: item.spec.id,
+            measure_name: item.spec.measure_name,
+            name: `${item.spec.measure_name} (Vuoron otanta ${item.shiftQty} kpl / tavoite ${item.prog.plan.sampleSize} kpl)`,
+            shift_qty: item.shiftQty,
+            value: item.defectCount,
+            unit: `virhettä`,
+            ok: item.finalPassed,
+            samples: sampleValues
+        };
+    });
+
+    const btn = document.getElementById('aql-save-btn');
+    btn.disabled = true;
+    btn.textContent = 'Tallennetaan...';
+
+    try {
+        await sbFetch('inspections', {
+            method: 'POST',
+            headers: { 'Prefer': 'return=minimal' },
+            body: JSON.stringify({
+                work_order_id: currentWorkOrder.work_order_id,
+                product_code: currentWorkOrder.product_code,
+                machine_id: currentWorkOrder.machine_id || '-',
+                operator_name: code,
+                inspection_type: 'AQL',
+                is_passed: allOk,
+                measurements: measuredData,
+                notes: document.getElementById('aql-notes').value.trim() || null,
+                needs_sorting: !allOk,
+                sorting_scope: !allOk ? 'ESTIMATED' : null,
+                sorting_qty: 0,
+                sorting_instruction: !allOk ? 'AQL-vuoromittaus EI OK (HYLÄTTY) – tarkasta vuoron erä' : null,
+                sorting_status: !allOk ? 'OPEN' : null
+            })
+        });
+
+        closeAqlModal();
+        const freshInsp = await sbFetch('inspections?work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id) + '&select=*&order=created_at.desc');
+        woAllInspections = freshInsp || [];
+        updateAqlBar();
+        loadSortingSignals(currentSortingMode);
+    } catch (err) {
+        alert('Virhe AQL-tallennuksessa: ' + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'TALLENNA AQL-MITTAUS';
+    }
+}
+
+function openAqlHistoryModal() {
+    const doneAqls = getAqlInspectionsForWo();
+    document.getElementById('aql-modal-title').textContent = `📋 Tehdyt AQL-mittaukset – ${currentWorkOrder.work_order_id}`;
+    document.getElementById('aql-save-btn').style.display = 'none';
+    document.getElementById('aql-overall-verdict').textContent = '';
+
+    const body = document.getElementById('aql-modal-body');
+    body.innerHTML = doneAqls.map(row => {
+        const dt = new Date(row.created_at).toLocaleString('fi-FI');
+        const status = row.is_passed
+            ? '<span style="color:#15803d; font-weight:800;">✓ OK (HYVÄKSYTTY)</span>'
+            : '<span style="color:#b91c1c; font-weight:800;">✕ EI OK (HYLÄTTY)</span>';
+
+        const rowsHtml = (row.measurements || []).map(m => {
+            const samplesStr = (m.samples && m.samples.length > 0)
+                ? `<div style="font-size:0.74rem; color:#475569; font-family:Consolas,monospace; margin-top:2px;">Mitatut arvot: ${m.samples.join(', ')}</div>`
+                : '';
+            return `<div style="padding:6px 0; border-bottom:1px solid #e2e8f0;">
+                <div style="display:flex; justify-content:space-between;">
+                    <strong>${escapeHtml(m.name)}</strong>
+                    <span style="font-weight:700; color:${m.ok ? '#15803d' : '#b91c1c'};">${m.ok ? '✓ OK' : '✕ EI OK'} (${m.value} ${escapeHtml(m.unit)})</span>
+                </div>
+                ${samplesStr}
+            </div>`;
+        }).join('');
+
+        return `<div style="border:1px solid #94a3b8; padding:0.8rem; background:#ffffff; border-radius:2px;">
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #cbd5e1; padding-bottom:5px; margin-bottom:6px;">
+                <span><strong>${dt}</strong> &bull; Tarkastaja: <strong>${escapeHtml(formatOperatorInitials(row.operator_name))}</strong></span>
+                <span>${status}</span>
+            </div>
+            ${rowsHtml}
+            ${row.notes ? `<div style="margin-top:6px; font-size:0.78rem; color:#475569;"><strong>Huomio:</strong> ${escapeHtml(row.notes)}</div>` : ''}
+        </div>`;
+    }).join('');
+
+    document.getElementById('aql-modal').classList.add('open');
+}
+
+function closeAqlModal() {
+    document.getElementById('aql-modal').classList.remove('open');
+}
+
+
+
+
+
 
 
 async function loadWorkOrderHistory(mode) {
@@ -1227,6 +1402,7 @@ function resetSearchFilters() {
 
 function formatStageBadge(rawType) {
     if (!rawType || rawType === 'PRODUCTION' || rawType === 'Sarjatarkastus') return 'Tuotanto';
+    if (rawType === 'AQL') return '📊 AQL-otanta';
     const def = STAGE_DEFS.find(s => s.key === rawType);
     return def ? def.short : rawType;
 }
@@ -1326,10 +1502,11 @@ async function loadManagerReport() {
     tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">Lasketaan raporttia ERP- ja mittauskannasta...</td></tr>';
 
     try {
-        const [orders, shiftLogs, inspections] = await Promise.all([
+        const [orders, shiftLogs, inspections, allSpecs] = await Promise.all([
             sbFetch('work_orders?select=*'),
             sbFetch('erp_shift_logs?select=*'),
-            sbFetch('inspections?select=*')
+            sbFetch('inspections?select=*'),
+            sbFetch('product_specs?is_aql=eq.true&select=*')
         ]);
 
         const activeRows = [];
@@ -1352,12 +1529,49 @@ async function loadManagerReport() {
             const interval = Number((rev && rev.check_interval_pcs) || wo.check_interval_pcs || 20);
             const requiredChecks = Math.max(1, Math.ceil(totalProduced / interval));
 
-            const woChecks = (inspections || []).filter(i => i.work_order_id === wo.work_order_id);
+            const woChecks = (inspections || []).filter(i => i.work_order_id === wo.work_order_id && i.inspection_type !== 'AQL');
             const actualChecks = woChecks.length;
-            const openSortings = woChecks.filter(i => i.needs_sorting && i.sorting_status !== 'DONE');
+            const openSortings = (inspections || []).filter(i => i.work_order_id === wo.work_order_id && i.needs_sorting && i.sorting_status !== 'DONE');
 
             let alerts = [];
+            let infoTags = [];
+
             if (!setupAttachments[wo.work_order_id]) alerts.push('Asetustarkastus puuttuu');
+
+            const prodAqlSpecs = (allSpecs || []).filter(s => s.product_code === wo.product_code);
+            if (prodAqlSpecs.length > 0) {
+                const woAqls = (inspections || []).filter(i => i.work_order_id === wo.work_order_id && i.inspection_type === 'AQL');
+                const batchSize = Number(wo.batch_size) || totalProduced || 50;
+
+                prodAqlSpecs.forEach(spec => {
+                    const plan = calculateAqlPlan(batchSize, spec.aql_level, spec.aql_value, spec.aql_fixed_qty);
+                    let inspectedSum = 0;
+                    let defectsSum = 0;
+
+                    woAqls.forEach(row => {
+                        const m = (row.measurements || []).find(item => item.spec_id === spec.id || item.measure_name === spec.measure_name);
+                        if (m) {
+                            inspectedSum += Number(m.shift_qty || 0);
+                            defectsSum += Number(m.value || 0);
+                        }
+                    });
+
+                    const isRejected = defectsSum >= plan.re;
+                    const isDone = inspectedSum >= plan.sampleSize;
+                    const batchNearlyDone = wo.batch_size && totalProduced >= Number(wo.batch_size) * 0.9;
+
+                    if (isRejected) {
+                        alerts.push(`AQL HYLÄTTY (${escapeHtml(spec.measure_name)}): ${defectsSum} virhettä (raja ${plan.re})`);
+                    } else if (!isDone && batchNearlyDone) {
+                        alerts.push(`AQL VAJAA (${escapeHtml(spec.measure_name)}): tarkastettu ${inspectedSum}/${plan.sampleSize} kpl vaikka erä lähes valmis!`);
+                    } else if (isDone) {
+                        infoTags.push(`<span style="color:#15803d; font-weight:700;">✓ AQL HYVÄKSYTTY (${inspectedSum}/${plan.sampleSize} kpl)</span>`);
+                    } else {
+                        infoTags.push(`<span style="color:#1d4ed8; font-weight:600;">📊 AQL kesken: ${inspectedSum}/${plan.sampleSize} kpl (virheet ${defectsSum}/${plan.ac})</span>`);
+                    }
+                });
+            }
+
             openSortings.forEach(s => {
                 const caseNo = formatCaseNumber(s.id);
                 const who = formatOperatorInitials(s.operator_name);
@@ -1369,7 +1583,7 @@ async function loadManagerReport() {
             const hasAlert = alerts.length > 0;
             const ackInfo = acknowledgedReportAlerts[wo.work_order_id];
             const isAck = Boolean(ackInfo && hasAlert);
-            const rowObj = { wo, goodQty, scrapQty, totalProduced, actualChecks, requiredChecks, alerts, hasAlert, isAck, ackInfo };
+            const rowObj = { wo, goodQty, scrapQty, totalProduced, actualChecks, requiredChecks, alerts, infoTags, hasAlert, isAck, ackInfo };
 
             if (isAck) ackRows.push(rowObj);
             else {
@@ -1386,7 +1600,10 @@ async function loadManagerReport() {
             tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">Ei avoimia rivejä valitulla suodatuksella.</td></tr>';
         } else {
             tbody.innerHTML = activeRows.map(r => {
-                const statusHtml = r.hasAlert ? `<span style="color:#b91c1c; font-weight:700;">${r.alerts.join('<br>')}</span>` : `<span style="color:#64748b;">-</span>`;
+                const alertHtml = r.hasAlert ? `<div style="color:#b91c1c; font-weight:700;">${r.alerts.join('<br>')}</div>` : '';
+                const infoHtml = r.infoTags.length > 0 ? `<div>${r.infoTags.join('<br>')}</div>` : '';
+                const statusHtml = (alertHtml || infoHtml) ? (alertHtml + infoHtml) : `<span style="color:#64748b;">-</span>`;
+
                 const actionHtml = r.hasAlert ? `<button class="btn" style="background:#15803d; color:#fff; border-color:#166534;" onclick="toggleReportAck('${escapeHtml(r.wo.work_order_id)}')">✓ Merkkaa käsitellyksi</button>` : `<span style="color:#94a3b8;">-</span>`;
                 return `<tr style="${r.hasAlert ? 'background:#fef2f2;' : ''}">` +
                     `<td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.machine_id || '-')}</td>` +
@@ -1394,7 +1611,6 @@ async function loadManagerReport() {
                     `<td><strong>${escapeHtml(r.wo.product_code)}</strong> – ${escapeHtml(r.wo.product_name)}</td>` +
                     `<td style="text-align:right; font-family:Consolas,monospace;">${r.goodQty} kpl</td>` +
                     `<td style="text-align:right; font-family:Consolas,monospace; color:${r.scrapQty > 0 ? '#b91c1c' : '#475569'}; font-weight:${r.scrapQty > 0 ? '700' : '400'};">${r.scrapQty} kpl</td>` +
-
                     `<td style="text-align:right; font-family:Consolas,monospace; font-weight:700;">${r.totalProduced} kpl</td>` +
                     `<td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:#0f172a;">${r.actualChecks} / ${r.requiredChecks} kpl</td>` +
                     `<td>${statusHtml}</td>` +
@@ -1426,3 +1642,4 @@ async function loadManagerReport() {
         tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">Virhe raportin laskennassa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
+
