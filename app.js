@@ -550,6 +550,160 @@ function updateAqlBar() {
         doBtn.textContent = '📊 Tee AQL-mittaus';
     }
 }
+function handleAqlInitials(input) {
+    input.value = input.value.replace(/[^a-zA-ZäöåÄÖÅ]/g, '').toUpperCase();
+    const code = input.value;
+    const nameEl = document.getElementById('aql-operator-name');
+    if (!code) { nameEl.textContent = 'Syötä kirjainmerkki'; nameEl.style.color = '#b91c1c'; }
+    else if (OPERATOR_CODES[code]) { nameEl.textContent = `${code} – ${OPERATOR_CODES[code]}`; nameEl.style.color = '#15803d'; }
+    else { nameEl.textContent = `${code} (OK)`; nameEl.style.color = '#0f172a'; }
+}
+
+let activeAqlItems = [];
+
+function openAqlModal() {
+    if (!currentWorkOrder) return;
+    const aqlSpecs = getAqlSpecsForWo();
+    const batchSize = currentWorkOrder.batch_size || 50;
+
+    document.getElementById('aql-modal-title').textContent = '📊 Tee AQL-mittaus (Syötä vuorossa tarkastettava määrä)';
+    document.getElementById('aql-save-btn').style.display = 'inline-block';
+    document.getElementById('aql-initials').value = '';
+    handleAqlInitials(document.getElementById('aql-initials'));
+    document.getElementById('aql-wo-summary').innerHTML = `Työ: <strong>${escapeHtml(currentWorkOrder.work_order_id)}</strong> | Tuote: <strong>${escapeHtml(currentWorkOrder.product_code)}</strong> | Valmistuserä: <strong>${batchSize} kpl</strong>`;
+
+    const body = document.getElementById('aql-modal-body');
+    body.innerHTML = '';
+    activeAqlItems = [];
+
+    aqlSpecs.forEach((spec, idx) => {
+        const prog = getAqlProgressForSpec(spec);
+        const isCheck = isCheckSpec(spec);
+        const mode = isCheck ? 'COUNTER' : (spec.aql_input_mode || 'BOTH');
+        const minTol = Number(spec.nominal_value) + Number(spec.tol_minus);
+        const maxTol = Number(spec.nominal_value) + Number(spec.tol_plus);
+        const defaultShiftQty = prog.remaining > 0 ? Math.min(prog.remaining, 15) : 5;
+
+        activeAqlItems.push({
+            spec,
+            prog,
+            isCheck,
+            mode,
+            minTol,
+            maxTol,
+            shiftQty: defaultShiftQty,
+            defectCount: 0,
+            manualVerdict: null
+        });
+
+        const stageName = getStageLabel(spec.stage || 'PRODUCTION');
+        const specSub = isCheck
+            ? 'Tarkastuskohde (OK / EI OK)'
+            : `Nimellis: <strong>${spec.nominal_value}</strong> (${minTol.toFixed(3)} .. ${maxTol.toFixed(3)} ${escapeHtml(spec.unit)})`;
+
+        const card = document.createElement('div');
+        card.style.cssText = 'border:1px solid #94a3b8; border-left:4px solid #1d4ed8; padding:0.85rem; background:#ffffff; border-radius:2px;';
+        card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
+                <div>
+                    <span style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:#475569;">${escapeHtml(stageName)}</span>
+                    <div style="font-size:0.98rem; font-weight:800; color:#0f172a;">${escapeHtml(spec.measure_name)}</div>
+                    <div style="font-size:0.78rem; color:#334155; font-family:Consolas,monospace;">${specSub}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; padding:4px 8px; border-radius:2px; font-size:0.76rem;">
+                        Koko erän AQL-tavoite: <strong>${prog.plan.sampleSize} kpl</strong> (Tarkastettu: <strong>${prog.inspectedTotal} kpl</strong>, jäljellä: <strong>${prog.remaining} kpl</strong>)<br>
+                        Koko erän virheraja: Hyväksy (Ac) <strong>${prog.plan.ac}</strong> / Hylkää (Re) <strong>${prog.plan.re}</strong> (Aiemmat virheet: <strong>${prog.defectsTotal} kpl</strong>)
+                    </div>
+                    <div id="aql-item-status-${idx}" style="margin-top:5px; font-weight:800; font-size:0.85rem;"></div>
+                </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:8px; background:#f1f5f9; padding:8px 10px; border-radius:2px; border:1px solid #cbd5e1;">
+                <label style="margin:0; font-weight:800; font-size:0.82rem; color:#0f172a;">Tässä vuorossa tarkastettava määrä (kpl):</label>
+                <input type="number" min="1" max="500" value="${defaultShiftQty}" id="aql-shift-qty-${idx}"
+                       style="width:90px; margin:0; font-size:1rem; font-weight:800; text-align:right; font-family:Consolas,monospace; border:2px solid #1d4ed8;"
+                       onchange="rebuildAqlItemInputs(${idx})" oninput="rebuildAqlItemInputs(${idx})">
+                <span style="font-size:0.76rem; color:#475569;">(Syötä vuoron nopeuden ja ajomäärän mukaan – kasvattaa koko erän AQL-kertymää)</span>
+            </div>
+
+            <div id="aql-inputs-area-${idx}"></div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:6px; border-top:1px dashed #cbd5e1; flex-wrap:wrap; gap:8px;">
+                <span style="font-size:0.75rem; font-weight:700; color:#475569;">Vuoron tarkastuksen kuittaus:</span>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" id="aql-verdict-ok-${idx}" class="btn" style="font-weight:700;" onclick="setManualAqlVerdict(${idx}, true)">✓ OK</button>
+                    <button type="button" id="aql-verdict-nok-${idx}" class="btn" style="font-weight:700;" onclick="setManualAqlVerdict(${idx}, false)">✕ EI OK (Hylätty)</button>
+                </div>
+            </div>
+        `;
+        body.appendChild(card);
+        rebuildAqlItemInputs(idx);
+    });
+
+    const noteDiv = document.createElement('div');
+    noteDiv.innerHTML = `
+        <label style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:4px;">Vuoron huomiot / Poikkeaman kuvaus:</label>
+        <input type="text" id="aql-notes" placeholder="Esim. Iltavuoron mittaus edellisen vuoron kappaleista..." style="margin:0; padding:6px 8px;">
+    `;
+    body.appendChild(noteDiv);
+
+    document.getElementById('aql-modal').classList.add('open');
+}
+
+function rebuildAqlItemInputs(idx) {
+    const item = activeAqlItems[idx];
+    const qtyInput = document.getElementById(`aql-shift-qty-${idx}`);
+    const qty = Math.max(1, Math.min(500, parseInt(qtyInput.value, 10) || 1));
+    item.shiftQty = qty;
+
+    const prevVals = [];
+    for (let n = 0; n < 500; n++) {
+        const el = document.getElementById(`aql-val-${idx}-${n}`);
+        if (!el) break;
+        prevVals.push(el.value);
+    }
+    const prevDefects = document.getElementById(`aql-defects-${idx}`)?.value || '0';
+
+    const area = document.getElementById(`aql-inputs-area-${idx}`);
+    let html = '';
+
+    if (!item.isCheck && (item.mode === 'VALUES' || item.mode === 'BOTH')) {
+        let cells = '';
+        for (let n = 0; n < qty; n++) {
+            const val = prevVals[n] !== undefined ? prevVals[n] : '';
+            cells += `
+                <div style="display:flex; flex-direction:column; gap:2px;">
+                    <span style="font-size:0.65rem; color:#64748b; text-align:center;">#${n + 1}</span>
+                    <input type="number" step="0.001" id="aql-val-${idx}-${n}" value="${val}" class="m-input"
+                           style="padding:4px 5px; font-size:0.85rem; text-align:center;"
+                           oninput="recalcAqlItem(${idx})">
+                </div>
+            `;
+        }
+        html += `
+            <div style="margin-top:8px;">
+                <div style="font-size:0.74rem; font-weight:700; color:#334155; margin-bottom:4px;">Mitatut arvot kappaleittain (1 – ${qty} kpl):</div>
+                <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap:6px;">${cells}</div>
+            </div>
+        `;
+    }
+
+    if (item.mode === 'COUNTER' || item.mode === 'BOTH') {
+        html += `
+            <div style="display:flex; align-items:center; gap:12px; margin-top:8px; background:#f8fafc; padding:8px; border:1px solid #cbd5e1; border-radius:2px;">
+                <label style="margin:0; font-weight:700; font-size:0.8rem; color:#0f172a;">Havaitut virheelliset kappaleet tässä vuorossa (kpl):</label>
+                <input type="number" min="0" max="${qty}" value="${prevDefects}" id="aql-defects-${idx}"
+                       style="width:85px; margin:0; font-size:1rem; font-weight:800; text-align:right; font-family:Consolas,monospace;"
+                       oninput="recalcAqlItem(${idx})">
+                <span style="font-size:0.75rem; color:#475569;">/ ${qty} tarkastettua</span>
+            </div>
+        `;
+    }
+
+    area.innerHTML = html;
+    recalcAqlItem(idx);
+}
 
 
 
