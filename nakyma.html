@@ -6,30 +6,6 @@
     <title>Koneistamo QC – Käyttöliittymätesti (Näkymä)</title>
     <link rel="stylesheet" href="style.css">
     <style>
-        .wo-actions-grid { display: flex; gap: 5px; justify-content: flex-end; flex-wrap: wrap; }
-        .wo-action-btn {
-            padding: 5px 10px; font-size: 0.76rem; font-weight: 700; border-radius: 2px;
-            cursor: pointer; border: 1px solid #94a3b8; background: #ffffff; color: #0f172a; white-space: nowrap;
-        }
-        .wo-action-btn:hover { background: #e2e8f0; }
-        .wo-action-btn.planned-aql { background: #eff6ff; border-color: #1d4ed8; color: #1e3a8a; }
-        .wo-action-btn.planned-stage { background: #f8fafc; border-color: #334155; color: #0f172a; }
-        .wo-action-btn.free-stage { color: #64748b; border-color: #cbd5e1; font-weight: 600; }
-
-        @media (max-width: 768px) {
-            #demo-jobs-table thead { display: none; }
-            #demo-jobs-table, #demo-jobs-table tbody, #demo-jobs-table tr, #demo-jobs-table td { display: block; width: 100%; }
-            #demo-jobs-table tr {
-                border: 1px solid #94a3b8; border-left: 4px solid #1e293b;
-                margin-bottom: 10px; padding: 9px; background: #ffffff !important; border-radius: 3px;
-            }
-            #demo-jobs-table td { border: none; padding: 2px 0; text-align: left !important; }
-            .wo-actions-grid {
-                display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-                margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1;
-            }
-            .wo-action-btn { padding: 10px 6px; font-size: 0.82rem; text-align: center; }
-        }
         .wo-actions-grid {
             display: grid;
             grid-template-columns: 95px 148px 95px 90px;
@@ -51,8 +27,25 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
+        .wo-action-btn:hover { background: #e2e8f0; }
+        .wo-action-btn.planned-aql { background: #eff6ff; border-color: #1d4ed8; color: #1e3a8a; }
+        .wo-action-btn.planned-stage { background: #f8fafc; border-color: #334155; color: #0f172a; }
+        .wo-action-btn.free-stage { color: #64748b; border-color: #cbd5e1; font-weight: 600; }
 
-        
+        @media (max-width: 768px) {
+            #demo-jobs-table thead { display: none; }
+            #demo-jobs-table, #demo-jobs-table tbody, #demo-jobs-table tr, #demo-jobs-table td { display: block; width: 100%; }
+            #demo-jobs-table tr {
+                border: 1px solid #94a3b8; border-left: 4px solid #1e293b;
+                margin-bottom: 10px; padding: 9px; background: #ffffff !important; border-radius: 3px;
+            }
+            #demo-jobs-table td { border: none; padding: 2px 0; text-align: left !important; }
+            .wo-actions-grid {
+                display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+                margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1;
+            }
+            .wo-action-btn { padding: 10px 6px; font-size: 0.82rem; text-align: center; }
+        }
     </style>
 </head>
 <body>
@@ -108,7 +101,7 @@
         <div class="card" id="demo-task-content" style="padding:1.2rem;"></div>
     </div>
 </div>
-<script>
+    <script>
 const MOCK_ORDERS = [
     { machine: 'B1', wo: 'TM12345', code: 'LAIPPA-DN100', name: 'Kiinnityslaippa DN100', batch: 500, hasAql: true, aqlDone: '30/50 kpl', hasPost: true, closed: false },
     { machine: 'H4', wo: 'TM12348', code: 'AKSELI-45', name: 'Käyttöakseli Ø45', batch: 120, hasAql: false, aqlDone: '', hasPost: false, closed: false },
@@ -205,3 +198,4 @@ renderDemoList();
 </script>
 </body>
 </html>
+
