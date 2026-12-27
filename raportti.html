@@ -15,6 +15,7 @@
     </div>
     <nav class="nav-tabs" style="align-items:center;">
         <button class="tab-btn active" id="subtab-report" onclick="switchReportSubTab('report', this)">Valvonta & Raportti</button>
+        <button class="tab-btn" id="subtab-aql" onclick="switchReportSubTab('aql', this)">AQL-seuranta</button>
         <button class="tab-btn" id="subtab-search" onclick="switchReportSubTab('search', this)">Mittahistoria</button>
         <a href="suunnittelu.html" class="tab-btn" style="text-decoration:none; margin-left:8px; color:var(--text-muted);">Mittainsinööri ➔</a>
     </nav>
@@ -93,6 +94,43 @@
                         </tr>
                     </thead>
                     <tbody id="report-ack-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <!-- AQL-SEURANTA -->
+    <div id="view-aql" class="view">
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:0.5rem; margin-bottom:0.8rem;">
+                <div>
+                    <h2 style="border:none; margin:0; padding:0;">AQL-otantaseuranta – Aktiiviset ja käynnissä olevat erät</h2>
+                    <span style="color:var(--text-muted); font-size:0.78rem;">Seuraa vuorokohtaisten AQL-otantojen kertymää, virhesaldoja ja viimeisimpiä kirjauksia</span>
+                </div>
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                    <label style="margin:0; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; gap:4px;">
+                        <input type="checkbox" id="aql-only-open-chk" checked onchange="loadAqlTracking()" style="width:auto; margin:0;"> Näytä vain keskeneräiset / hylätyt
+                    </label>
+                    <button class="btn btn-primary" onclick="loadAqlTracking()">Päivitä AQL-tilanne</button>
+                </div>
+            </div>
+            <div style="overflow-x:auto;">
+                <table class="sheet-table">
+                    <thead>
+                        <tr>
+                            <th>Kone</th>
+                            <th>Työnumero</th>
+                            <th>Tuote & Kohde</th>
+                            <th style="text-align:right;">Eräkoko</th>
+                            <th style="width:220px;">Otannan edistyminen</th>
+                            <th style="text-align:center;">Virheet (Ac / Re)</th>
+                            <th>Viimeisin kirjaus</th>
+                            <th>Tila</th>
+                            <th style="width:125px; text-align:right;">Erittely</th>
+                        </tr>
+                    </thead>
+                    <tbody id="aql-tracking-body">
+                        <tr><td colspan="9" style="color:var(--text-muted);">Ladataan AQL-seurantaa...</td></tr>
+                    </tbody>
                 </table>
             </div>
         </div>
