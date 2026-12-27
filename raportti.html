@@ -11,12 +11,12 @@
 
 <header>
     <div style="display:flex; align-items:center; gap:10px;">
-        <div class="logo">📊 Koneistamo QC <span class="badge">Historia & Työnjohto</span></div>
+        <div class="logo">⚙️ Koneistamo QC <span class="badge" style="background:#1e293b; color:#ffffff;">Työnjohto</span></div>
     </div>
     <nav class="nav-tabs" style="align-items:center;">
-        <a href="index.html" class="tab-btn" style="text-decoration:none;">🏭 Työjono & Mittaus</a>
-        <a href="raportti.html" class="tab-btn active" style="text-decoration:none;">📊 Historia & Raportti</a>
-        <a href="suunnittelu.html" class="tab-btn" style="text-decoration:none;">📐 Tarkastussuunnitelmat</a>
+        <button class="tab-btn active" id="subtab-report" onclick="switchReportSubTab('report', this)">Valvonta & Raportti</button>
+        <button class="tab-btn" id="subtab-search" onclick="switchReportSubTab('search', this)">Mittahistoria</button>
+        <a href="suunnittelu.html" class="tab-btn" style="text-decoration:none; margin-left:8px; color:var(--text-muted);">Mittainsinööri ➔</a>
     </nav>
 </header>
 
