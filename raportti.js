@@ -1,14 +1,16 @@
 let selectedSearchGroups = new Set();
 let selectedReportGroups = new Set();
 let acknowledgedReportAlerts = JSON.parse(localStorage.getItem('qc_ack_alerts') || '{}');
+let aqlTrackingCache = {};
 
 function switchReportSubTab(tab, btn) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-    document.querySelectorAll('#subtab-report, #subtab-search').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#subtab-report, #subtab-aql, #subtab-search').forEach(b => b.classList.remove('active'));
     document.getElementById('view-' + tab).classList.add('active');
     btn.classList.add('active');
     if (tab === 'search') searchDatabase();
     if (tab === 'report') loadManagerReport();
+    if (tab === 'aql') loadAqlTracking();
 }
 
 function updateSearchGroupButtons() {
@@ -38,10 +40,11 @@ function resetSearchFilters() {
 
 function formatStageBadge(rawType) {
     if (!rawType || rawType === 'PRODUCTION' || rawType === 'Sarjatarkastus') return 'Tuotanto';
-    if (rawType === 'AQL') return '📊 AQL-otanta';
+    if (rawType === 'AQL') return 'AQL-otanta';
     const def = STAGE_DEFS.find(s => s.key === rawType);
     return def ? def.short : rawType;
 }
+
 async function searchDatabase() {
     const tbody = document.getElementById('results-body');
     const q = document.getElementById('search-query').value.trim();
@@ -90,6 +93,7 @@ async function searchDatabase() {
         tbody.innerHTML = `<tr><td colspan="9" style="color:var(--err)">Virhe haussa: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
+
 function toggleReportGroup(group) {
     if (group === 'ALL') selectedReportGroups.clear();
     else if (selectedReportGroups.has(group)) selectedReportGroups.delete(group);
@@ -121,7 +125,6 @@ function toggleReportAck(woId) {
     localStorage.setItem('qc_ack_alerts', JSON.stringify(acknowledgedReportAlerts));
     loadManagerReport();
 }
-
 async function loadManagerReport() {
     const tbody = document.getElementById('report-body');
     const ackCard = document.getElementById('report-ack-card');
@@ -199,7 +202,7 @@ async function loadManagerReport() {
                     } else if (isDone) {
                         infoTags.push(`<span style="color:#15803d; font-weight:700;">✓ AQL HYVÄKSYTTY (${inspectedSum}/${plan.sampleSize} kpl)</span>`);
                     } else {
-                        infoTags.push(`<span style="color:#1d4ed8; font-weight:600;">📊 AQL kesken: ${inspectedSum}/${plan.sampleSize} kpl (virheet ${defectsSum}/${plan.ac})</span>`);
+                        infoTags.push(`<span style="color:#1d4ed8; font-weight:600;">AQL kesken: ${inspectedSum}/${plan.sampleSize} kpl (virheet ${defectsSum}/${plan.ac})</span>`);
                     }
                 });
             }
@@ -223,7 +226,8 @@ async function loadManagerReport() {
                 activeRows.push(rowObj);
             }
         });
-              const sortByMachine = (a, b) => (a.wo.machine_id || 'Z').localeCompare(b.wo.machine_id || 'Z', 'fi', { numeric: true });
+
+        const sortByMachine = (a, b) => (a.wo.machine_id || 'Z').localeCompare(b.wo.machine_id || 'Z', 'fi', { numeric: true });
         activeRows.sort(sortByMachine);
         ackRows.sort(sortByMachine);
 
@@ -274,6 +278,157 @@ async function loadManagerReport() {
     }
 }
 
+async function loadAqlTracking() {
+    const tbody = document.getElementById('aql-tracking-body');
+    const onlyOpen = document.getElementById('aql-only-open-chk').checked;
+    tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">Ladataan AQL-seurantaa...</td></tr>';
+
+    try {
+        const [orders, aqlSpecs, aqlInspections] = await Promise.all([
+            sbFetch('work_orders?select=*'),
+            sbFetch('product_specs?is_aql=eq.true&select=*'),
+            sbFetch('inspections?inspection_type=eq.AQL&select=*&order=created_at.desc')
+        ]);
+
+        const rows = [];
+        aqlTrackingCache = {};
+
+        (orders || []).forEach(wo => {
+            const prodSpecs = (aqlSpecs || []).filter(s => s.product_code === wo.product_code);
+            const woAqls = (aqlInspections || []).filter(i => i.work_order_id === wo.work_order_id);
+
+            if (prodSpecs.length === 0 && woAqls.length === 0) return;
+
+            const specsToEvaluate = prodSpecs.length > 0
+                ? prodSpecs
+                : [{ id: 'adhoc-aql', measure_name: 'Vapaa AQL-otantatarkastus', aql_level: 'II', aql_value: '1.0' }];
+
+            const batchSize = Number(wo.batch_size) || 50;
+
+            specsToEvaluate.forEach(spec => {
+                const plan = calculateAqlPlan(batchSize, spec.aql_level, spec.aql_value, spec.aql_fixed_qty);
+                let inspectedSum = 0;
+                let defectsSum = 0;
+                const matchingLogs = [];
+
+                woAqls.forEach(log => {
+                    const m = (log.measurements || []).find(item => item.spec_id === spec.id || item.measure_name === spec.measure_name);
+                    if (m) {
+                        inspectedSum += Number(m.shift_qty || 0);
+                        defectsSum += Number(m.value || 0);
+                        matchingLogs.push({ log, m });
+                    }
+                });
+
+                const isRejected = defectsSum >= plan.re;
+                const isCompleted = inspectedSum >= plan.sampleSize;
+
+                if (onlyOpen && isCompleted && !isRejected) return;
+                if (wo.status !== 'ACTIVE' && matchingLogs.length === 0) return;
+
+                const rowKey = `${wo.work_order_id}__${spec.id}`;
+                aqlTrackingCache[rowKey] = matchingLogs;
+
+                rows.push({
+                    rowKey,
+                    wo,
+                    spec,
+                    plan,
+                    batchSize,
+                    inspectedSum,
+                    defectsSum,
+                    isRejected,
+                    isCompleted,
+                    lastLog: matchingLogs[0] ? matchingLogs[0].log : null
+                });
+            });
+        });
+
+        rows.sort((a, b) => {
+            if (a.isRejected !== b.isRejected) return a.isRejected ? -1 : 1;
+            if (a.isCompleted !== b.isCompleted) return a.isCompleted ? 1 : -1;
+            return (a.wo.machine_id || 'Z').localeCompare(b.wo.machine_id || 'Z', 'fi', { numeric: true });
+        });
+
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">Ei seurattavia AQL-eriä valitulla suodatuksella.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = rows.map(r => {
+            const pct = Math.min(100, Math.round((r.inspectedSum / Math.max(1, r.plan.sampleSize)) * 100));
+            const barColor = r.isRejected ? '#b91c1c' : (r.isCompleted ? '#15803d' : '#1e293b');
+
+            let statusHtml = '<span style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:2px 6px; font-weight:700; border-radius:2px; font-size:0.72rem;">KESKEN</span>';
+            if (r.isRejected) {
+                statusHtml = '<span style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; padding:2px 6px; font-weight:800; border-radius:2px; font-size:0.72rem;">✕ HYLÄTTY</span>';
+            } else if (r.isCompleted) {
+                statusHtml = '<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:2px 6px; font-weight:800; border-radius:2px; font-size:0.72rem;">✓ HYVÄKSYTTY</span>';
+            }
+
+            const lastText = r.lastLog
+                ? `${new Date(r.lastLog.created_at).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (<strong>${escapeHtml(formatOperatorInitials(r.lastLog.operator_name))}</strong>)`
+                : '<span style="color:#94a3b8;">Ei vielä kirjauksia</span>';
+
+            const detailsBtn = aqlTrackingCache[r.rowKey].length > 0
+                ? `<button class="btn-edit" onclick="toggleAqlDetailsRow('${escapeHtml(r.rowKey)}')">Kirjaukset (${aqlTrackingCache[r.rowKey].length})</button>`
+                : '<span style="color:#94a3b8;">-</span>';
+
+            return `
+                <tr style="${r.isRejected ? 'background:#fef2f2;' : ''}">
+                    <td style="font-family:Consolas,monospace; font-weight:800;">${escapeHtml(r.wo.machine_id || '-')}</td>
+                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(r.wo.work_order_id)}</td>
+                    <td><strong>${escapeHtml(r.wo.product_code)}</strong><br><span style="font-size:0.74rem; color:#475569;">${escapeHtml(r.spec.measure_name)}</span></td>
+                    <td style="text-align:right; font-family:Consolas,monospace;">${r.batchSize} kpl</td>
+                    <td>
+                        <div style="display:flex; justify-content:space-between; font-size:0.74rem; font-family:Consolas,monospace; font-weight:700; margin-bottom:2px;">
+                            <span>${r.inspectedSum} / ${r.plan.sampleSize} kpl</span>
+                            <span>${pct}%</span>
+                        </div>
+                        <div style="width:100%; height:7px; background:#e2e8f0; border-radius:2px; overflow:hidden;">
+                            <div style="width:${pct}%; height:100%; background:${barColor};"></div>
+                        </div>
+                    </td>
+                    <td style="text-align:center; font-family:Consolas,monospace; font-weight:700; color:${r.defectsSum > 0 ? '#b91c1c' : '#0f172a'};">
+                        ${r.defectsSum} <span style="font-weight:normal; color:#64748b;">(max ${r.plan.ac} / Re ${r.plan.re})</span>
+                    </td>
+                    <td style="font-size:0.76rem;">${lastText}</td>
+                    <td>${statusHtml}</td>
+                    <td style="text-align:right;">${detailsBtn}</td>
+                </tr>
+                <tr id="aql-details-${escapeHtml(r.rowKey)}" style="display:none; background:#f8fafc;">
+                    <td colspan="9" style="padding:0.7rem 1rem;"></td>
+                </tr>
+            `;
+        }).join('');
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">Virhe AQL-seurannassa: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+function toggleAqlDetailsRow(rowKey) {
+    const tr = document.getElementById('aql-details-' + rowKey);
+    if (!tr) return;
+    if (tr.style.display === 'table-row') {
+        tr.style.display = 'none';
+        return;
+    }
+
+    const logs = aqlTrackingCache[rowKey] || [];
+    const innerHtml = logs.map(item => {
+        const dt = new Date(item.log.created_at).toLocaleString('fi-FI');
+        const who = formatOperatorInitials(item.log.operator_name);
+        const samples = (item.m.samples && item.m.samples.length > 0)
+            ? ` &bull; Arvot: <span style="font-family:Consolas,monospace;">[${item.m.samples.join(', ')}]</span>`
+            : '';
+        const note = item.log.notes ? ` &bull; Huomio: <em>${escapeHtml(item.log.notes)}</em>` : '';
+        return `<div style="padding:4px 0; border-bottom:1px solid #e2e8f0; font-size:0.78rem;">
+            <strong>${dt}</strong> (${escapeHtml(who)}): tarkastettu <strong>${item.m.shift_qty || '?'} kpl</strong>, virheet <strong>${item.m.value}</strong>${samples}${note}
+        </div>`;
+    }).join('');
+
+    tr.firstElementChild.innerHTML = `<div style="font-weight:700; font-size:0.74rem; text-transform:uppercase; color:#475569; margin-bottom:4px;">Vuorokohtaiset AQL-kirjaukset:</div>${innerHtml}`;
+    tr.style.display = 'table-row';
+}
+
 loadManagerReport();
-
-
