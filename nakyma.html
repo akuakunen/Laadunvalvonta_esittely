@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Koneistamo QC – Käyttöliittymätesti (Näkymä)</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .wo-actions-grid { display: flex; gap: 5px; justify-content: flex-end; flex-wrap: wrap; }
+        .wo-action-btn {
+            padding: 5px 10px; font-size: 0.76rem; font-weight: 700; border-radius: 2px;
+            cursor: pointer; border: 1px solid #94a3b8; background: #ffffff; color: #0f172a; white-space: nowrap;
+        }
+        .wo-action-btn:hover { background: #e2e8f0; }
+        .wo-action-btn.planned-aql { background: #eff6ff; border-color: #1d4ed8; color: #1e3a8a; }
+        .wo-action-btn.planned-stage { background: #f8fafc; border-color: #334155; color: #0f172a; }
+        .wo-action-btn.free-stage { color: #64748b; border-color: #cbd5e1; font-weight: 600; }
+
+        @media (max-width: 768px) {
+            #demo-jobs-table thead { display: none; }
+            #demo-jobs-table, #demo-jobs-table tbody, #demo-jobs-table tr, #demo-jobs-table td { display: block; width: 100%; }
+            #demo-jobs-table tr {
+                border: 1px solid #94a3b8; border-left: 4px solid #1e293b;
+                margin-bottom: 10px; padding: 9px; background: #ffffff !important; border-radius: 3px;
+            }
+            #demo-jobs-table td { border: none; padding: 2px 0; text-align: left !important; }
+            .wo-actions-grid {
+                display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+                margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1;
+            }
+            .wo-action-btn { padding: 10px 6px; font-size: 0.82rem; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">⚙️ Koneistamo QC <span class="badge" style="background:#fef3c7; color:#92400e; border-color:#f59e0b;">KÄYTTÖLIITTYMÄTESTI</span></div>
+    <div style="font-size:0.78rem; color:#475569;">Kavenna selainta testataksesi puhelinnäkymää 📱</div>
+</header>
+
+<div class="container">
+    <div id="demo-start">
+        <div class="card" style="padding:1rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:0.8rem; border-bottom:1px solid #cbd5e1; padding-bottom:0.6rem;">
+                <div>
+                    <h2 style="border:none; margin:0; padding:0; font-size:1.05rem;">🏭 Työjono (Valitse työ ja tehtävä suoraan riviltä)</h2>
+                    <span style="color:#475569; font-size:0.78rem;">Tummat/siniset napit = suunniteltu tuotteelle &bull; Vaaleat napit = aina avattavissa vapaana</span>
+                </div>
+                <input type="text" id="demo-search" placeholder="Hae kone, työnumero tai tuote..." oninput="renderDemoList()" style="width:240px; margin:0; padding:6px 8px;">
+            </div>
+
+            <table id="demo-jobs-table" class="sheet-table">
+                <thead>
+                    <tr>
+                        <th style="width:70px;">Kone</th>
+                        <th style="width:110px;">Työnumero</th>
+                        <th style="width:160px;">Tuotekoodi</th>
+                        <th>Nimike</th>
+                        <th style="width:80px;">Eräkoko</th>
+                        <th style="text-align:right;">Valitse toiminto (1 klikkaus)</th>
+                    </tr>
+                </thead>
+                <tbody id="demo-jobs-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="demo-work" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#1e293b; color:#ffffff; padding:0.6rem 0.9rem; border-radius:2px; margin-bottom:0.6rem;">
+            <div style="display:flex; align-items:center; gap:8px; font-size:0.88rem; flex-wrap:wrap;">
+                <button class="btn" onclick="goBack()" style="background:#ffffff; color:#0f172a; font-weight:800; padding:5px 12px;">⬅ Työjono</button>
+                <span style="color:#94a3b8;">➔</span>
+                <span id="bc-wo" style="font-family:Consolas,monospace; font-weight:700;"></span>
+                <span style="color:#94a3b8;">➔</span>
+                <strong id="bc-task" style="color:#38bdf8; text-transform:uppercase;"></strong>
+            </div>
+            <div id="quick-switch-btns" style="display:flex; gap:5px; flex-wrap:wrap;"></div>
+        </div>
+
+        <div class="compact-bar">
+            <div class="compact-info" id="demo-wo-details"></div>
+        </div>
+
+        <div class="card" id="demo-task-content" style="padding:1.2rem;"></div>
+    </div>
+</div>
+<script>
+const MOCK_ORDERS = [
+    { machine: 'B1', wo: 'TM12345', code: 'LAIPPA-DN100', name: 'Kiinnityslaippa DN100', batch: 500, hasAql: true, aqlDone: '30/50 kpl', hasPost: true, closed: false },
+    { machine: 'H4', wo: 'TM12348', code: 'AKSELI-45', name: 'Käyttöakseli Ø45', batch: 120, hasAql: false, aqlDone: '', hasPost: false, closed: false },
+    { machine: 'I2', wo: 'TM12352', code: 'HOLKKI-M24', name: 'Kierreholkki M24x1.5', batch: 5000, hasAql: true, aqlDone: '80/200 kpl', hasPost: false, closed: false },
+    { machine: 'S10', wo: 'TM12310', code: 'LAIPPA-DN100', name: 'Kiinnityslaippa DN100', batch: 300, hasAql: true, aqlDone: '50/50 kpl ✓', hasPost: true, closed: true }
+];
+
+let selectedWo = null;
+
+function renderDemoList() {
+    const q = document.getElementById('demo-search').value.trim().toUpperCase();
+    const tbody = document.getElementById('demo-jobs-body');
+    const list = MOCK_ORDERS.filter(o => {
+        if (!q) return !o.closed;
+        return o.wo.includes(q) || o.code.includes(q) || o.name.toUpperCase().includes(q) || o.machine.includes(q);
+    });
+
+    tbody.innerHTML = list.map(o => {
+        const closedTag = o.closed ? ' <span style="background:#f1f5f9; color:#475569; border:1px solid #94a3b8; padding:1px 4px; font-size:0.65rem; border-radius:2px;">SULJETTU</span>' : '';
+        const aqlLabel = o.hasAql ? `2. 📊 AQL (${o.aqlDone})` : `2. 📊 AQL`;
+        return `
+            <tr>
+                <td style="font-family:Consolas,monospace; font-weight:800;">${o.machine}</td>
+                <td style="font-family:Consolas,monospace; font-weight:700;">${o.wo}${closedTag}</td>
+                <td style="font-family:Consolas,monospace; font-weight:600;">${o.code}</td>
+                <td>${o.name}</td>
+                <td style="font-family:Consolas,monospace;">${o.batch} kpl</td>
+                <td>
+                    <div class="wo-actions-grid">
+                        <button class="wo-action-btn planned-stage" onclick="openTask('${o.wo}', 'PROD')">1. Tuotanto</button>
+                        <button class="wo-action-btn ${o.hasAql ? 'planned-aql' : 'free-stage'}" onclick="openTask('${o.wo}', 'AQL')">${aqlLabel}</button>
+                        <button class="wo-action-btn ${o.hasPost ? 'planned-stage' : 'free-stage'}" onclick="openTask('${o.wo}', 'POST')">3. Jälkikäs.</button>
+                        <button class="wo-action-btn planned-stage" onclick="openTask('${o.wo}', 'SHIP')">4. Lähetys</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function openTask(woId, task) {
+    selectedWo = MOCK_ORDERS.find(o => o.wo === woId);
+    document.getElementById('demo-start').style.display = 'none';
+    document.getElementById('demo-work').style.display = 'block';
+
+    const taskNames = { PROD: '1. Tuotantomittaus', AQL: '2. 📊 AQL-otantatarkastus', POST: '3. Jälkikäsittely', SHIP: '4. Lähetystarkastus' };
+    document.getElementById('bc-wo').textContent = `${selectedWo.wo} (${selectedWo.code})`;
+    document.getElementById('bc-task').textContent = taskNames[task];
+
+    document.getElementById('demo-wo-details').innerHTML = `
+        <div><span>Kone</span><strong>${selectedWo.machine}</strong></div>
+        <div><span>Työnumero</span><strong>${selectedWo.wo}</strong></div>
+        <div><span>Tuotekoodi</span><strong>${selectedWo.code}</strong></div>
+        <div><span>Nimike</span><strong>${selectedWo.name}</strong></div>
+        <div><span>Eräkoko</span><strong>${selectedWo.batch} kpl</strong></div>
+    `;
+
+    document.getElementById('quick-switch-btns').innerHTML = Object.entries(taskNames).map(([k, label]) => `
+        <button class="btn" onclick="openTask('${selectedWo.wo}', '${k}')"
+                style="background:${k === task ? '#38bdf8' : '#334155'}; color:${k === task ? '#0f172a' : '#ffffff'}; border:none; font-weight:700;">
+            ${label}
+        </button>
+    `).join('');
+
+    const content = document.getElementById('demo-task-content');
+    if (task === 'AQL') {
+        content.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#eff6ff; border:1px solid #93c5fd; border-left:5px solid #1d4ed8; padding:0.9rem; margin-bottom:1rem;">
+                <div>
+                    <strong style="color:#1e3a8a; font-size:0.95rem;">📊 AQL-otantaseuranta (${selectedWo.hasAql ? 'Tarkastettu ' + selectedWo.aqlDone : 'Vapaa AQL-kirjaus'})</strong>
+                    <div style="font-size:0.8rem; color:#1e40af; margin-top:3px;">Vuorot keräävät otantamäärän sarjan aikana. Virheistä lähtee automaattinen erottelusignaali.</div>
+                </div>
+                <button class="btn" style="background:#1d4ed8; color:#fff; font-weight:800; padding:8px 14px;" onclick="alert('Tästä aukeaa vuoron AQL-mittauslomake!')">+ Kirjaa vuoron AQL-mittaus</button>
+            </div>
+            <div style="color:#475569;">Tässä näkyy pelkästään tämän työn AQL-vuoromittausten taulukko (ei muita mittauksia tiellä).</div>
+        `;
+    } else {
+        content.innerHTML = `
+            <div style="display:flex; align-items:center; gap:12px; margin-bottom:0.8rem;">
+                <button class="btn-new-measure" onclick="alert('Tästä aukeaa mittausikkuna!')">+ Kirjaa uusi mittaus</button>
+                <strong style="font-size:1rem;">📋 ${taskNames[task]} – Mittapöytäkirja</strong>
+            </div>
+            <div style="color:#475569;">Rutiininäkymä: ruudulla on vain <strong>${taskNames[task]}</strong> -pöytäkirja. Yhdellä klikkauksella yläpalkista palaat <strong>⬅ Työjonoon</strong> tai vaihdat <strong>AQL</strong>-puolelle.</div>
+        `;
+    }
+}
+
+function goBack() {
+    document.getElementById('demo-work').style.display = 'none';
+    document.getElementById('demo-start').style.display = 'block';
+}
+
+renderDemoList();
+</script>
+</body>
+</html>
