@@ -127,6 +127,36 @@ function renderActiveOrders(list) {
     });
 }
 
+function setMachineGroup(group) {
+    if (group === 'ALL') selectedMachineGroups.clear();
+    else if (selectedMachineGroups.has(group)) selectedMachineGroups.delete(group);
+    else selectedMachineGroups.add(group);
+
+    const isAll = selectedMachineGroups.size === 0;
+    document.querySelectorAll('#machine-group-btns button').forEach(b => {
+        const g = b.getAttribute('data-group');
+        const active = (g === 'ALL' && isAll) || (g !== 'ALL' && selectedMachineGroups.has(g));
+        b.style.background = active ? '#1e293b' : 'transparent';
+        b.style.color = active ? '#ffffff' : '#475569';
+    });
+    filterActiveList();
+}
+
+function filterActiveList() {
+    const q = document.getElementById('start-filter').value.trim().toUpperCase();
+    const filtered = allActiveOrders.filter(wo => {
+        const mId = (wo.machine_id || '').trim().toUpperCase();
+        if (selectedMachineGroups.size > 0 && !selectedMachineGroups.has(mId.charAt(0))) return false;
+        if (!q) return true;
+        return (wo.machine_id && wo.machine_id.toUpperCase().includes(q)) ||
+            (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
+            (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
+            (wo.product_name && wo.product_name.toUpperCase().includes(q));
+    });
+    document.getElementById('active-count').textContent = filtered.length;
+    renderActiveOrders(filtered);
+}
+
 async function openWorkOrder(wo, targetStage = null) {
     currentWorkOrder = wo;
     const mBadge = document.getElementById('header-machine-badge');
