@@ -54,22 +54,3 @@ async function sbFetch(path, options = {}) {
     const text = await res.text();
     return text ? JSON.parse(text) : null;
 }
-
-const DEMO_SETUP_ATTACHMENTS = {
-    'TM12345': { operator: 'MM', time: 'Eilen klo 14:10', fileName: 'TM12345_asetustarkastus.pdf', url: null },
-    'TM12347': { operator: 'TT', time: 'Tänään klo 06:15', fileName: 'TM12347_asetustarkastus.pdf', url: null },
-    'TM12351': { operator: 'LL', time: 'Eilen klo 15:00', fileName: 'TM12351_asetustarkastus.pdf', url: null },
-    'TM12360': { operator: 'MM', time: 'Eilen klo 13:45', fileName: 'TM12360_asetustarkastus.pdf', url: null },
-    'TM12371': { operator: 'LL', time: 'Eilen klo 14:00', fileName: 'TM12371_asetustarkastus.pdf', url: null }
-};
-
-function getSetupAttachments() {
-    const saved = JSON.parse(localStorage.getItem('qc_setup_attachments') || '{}');
-    return { ...DEMO_SETUP_ATTACHMENTS, ...saved };
-}
-
-function saveSetupAttachmentLocal(woId, info) {
-    const saved = JSON.parse(localStorage.getItem('qc_setup_attachments') || '{}');
-    saved[woId] = info;
-    localStorage.setItem('qc_setup_attachments', JSON.stringify(saved));
-}
