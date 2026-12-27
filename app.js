@@ -8,6 +8,7 @@ let currentHistoryMode = 'wo';
 let currentHistoryRows = [];
 let allActiveOrders = [];
 let allRevisionsMap = {};
+let allAqlProductCodes = new Set();
 let selectedMachineGroups = new Set();
 let editingRowId = null;
 let currentSortingMode = 'wo';
@@ -45,8 +46,6 @@ function getStagesForWo(wo) {
         : ['PRODUCTION', 'SHIPPING'];
 }
 
-let allAqlProductCodes = new Set();
-
 async function loadActiveWorkOrders() {
     const listDiv = document.getElementById('active-jobs-list');
     try {
@@ -68,6 +67,36 @@ async function loadActiveWorkOrders() {
     } catch (err) {
         listDiv.innerHTML = `<tr><td colspan="6" style="color:var(--err)">Virhe ladattaessa töitä: ${escapeHtml(err.message)}</td></tr>`;
     }
+}
+
+function setMachineGroup(group) {
+    if (group === 'ALL') selectedMachineGroups.clear();
+    else if (selectedMachineGroups.has(group)) selectedMachineGroups.delete(group);
+    else selectedMachineGroups.add(group);
+
+    const isAll = selectedMachineGroups.size === 0;
+    document.querySelectorAll('#machine-group-btns button').forEach(b => {
+        const g = b.getAttribute('data-group');
+        const active = (g === 'ALL' && isAll) || (g !== 'ALL' && selectedMachineGroups.has(g));
+        b.style.background = active ? '#1e293b' : 'transparent';
+        b.style.color = active ? '#ffffff' : '#475569';
+    });
+    filterActiveList();
+}
+
+function filterActiveList() {
+    const q = document.getElementById('start-filter').value.trim().toUpperCase();
+    const filtered = allActiveOrders.filter(wo => {
+        const mId = (wo.machine_id || '').trim().toUpperCase();
+        if (selectedMachineGroups.size > 0 && !selectedMachineGroups.has(mId.charAt(0))) return false;
+        if (!q) return true;
+        return (wo.machine_id && wo.machine_id.toUpperCase().includes(q)) ||
+            (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
+            (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
+            (wo.product_name && wo.product_name.toUpperCase().includes(q));
+    });
+    document.getElementById('active-count').textContent = filtered.length;
+    renderActiveOrders(filtered);
 }
 
 function renderActiveOrders(list) {
@@ -127,81 +156,102 @@ function renderActiveOrders(list) {
     });
 }
 
-function setMachineGroup(group) {
-    if (group === 'ALL') selectedMachineGroups.clear();
-    else if (selectedMachineGroups.has(group)) selectedMachineGroups.delete(group);
-    else selectedMachineGroups.add(group);
-
-    const isAll = selectedMachineGroups.size === 0;
-    document.querySelectorAll('#machine-group-btns button').forEach(b => {
-        const g = b.getAttribute('data-group');
-        const active = (g === 'ALL' && isAll) || (g !== 'ALL' && selectedMachineGroups.has(g));
-        b.style.background = active ? '#1e293b' : 'transparent';
-        b.style.color = active ? '#ffffff' : '#475569';
-    });
-    filterActiveList();
+function openWorkOrderById(woId, targetStage) {
+    const wo = allActiveOrders.find(w => w.work_order_id === woId);
+    if (wo) openWorkOrder(wo, targetStage);
 }
 
-function filterActiveList() {
-    const q = document.getElementById('start-filter').value.trim().toUpperCase();
-    const filtered = allActiveOrders.filter(wo => {
-        const mId = (wo.machine_id || '').trim().toUpperCase();
-        if (selectedMachineGroups.size > 0 && !selectedMachineGroups.has(mId.charAt(0))) return false;
-        if (!q) return true;
-        return (wo.machine_id && wo.machine_id.toUpperCase().includes(q)) ||
-            (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
-            (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
-            (wo.product_name && wo.product_name.toUpperCase().includes(q));
-    });
-    document.getElementById('active-count').textContent = filtered.length;
-    renderActiveOrders(filtered);
+loadActiveWorkOrders();
+
+let setupAttachments = {
+    'TM12345': { operator: 'MM', time: 'Eilen klo 14:10', fileName: 'TM12345_asetustarkastus.pdf', url: null },
+    'TM12347': { operator: 'TT', time: 'Tänään klo 06:15', fileName: 'TM12347_asetustarkastus.pdf', url: null },
+    'TM12351': { operator: 'LL', time: 'Eilen klo 15:00', fileName: 'TM12351_asetustarkastus.pdf', url: null },
+    'TM12360': { operator: 'MM', time: 'Eilen klo 13:45', fileName: 'TM12360_asetustarkastus.pdf', url: null },
+    'TM12371': { operator: 'LL', time: 'Eilen klo 14:00', fileName: 'TM12371_asetustarkastus.pdf', url: null }
+};
+
+function updateSetupBar() {
+    if (!currentWorkOrder) return;
+    const info = setupAttachments[currentWorkOrder.work_order_id];
+    const statusEl = document.getElementById('setup-status-text');
+    const viewBtn = document.getElementById('btn-view-setup');
+
+    if (info) {
+        statusEl.innerHTML = `<strong style="color:#15803d;">LIITETTY</strong> &nbsp;<strong>${escapeHtml(info.fileName)}</strong> (${escapeHtml(info.operator)}, ${escapeHtml(info.time)})`;
+        viewBtn.style.display = 'inline-block';
+    } else {
+        statusEl.innerHTML = `<strong style="color:#b91c1c;">PUUTTUU</strong> &nbsp;Ei vielä liitettyä asetustarkastusta`;
+        viewBtn.style.display = 'none';
+    }
 }
 
-async function openWorkOrder(wo, targetStage = null) {
-    currentWorkOrder = wo;
-    const mBadge = document.getElementById('header-machine-badge');
-    mBadge.textContent = wo.machine_id || '-';
-    mBadge.style.display = 'inline-block';
-    document.title = `${wo.work_order_id} – Koneistamo QC`;
-
-    currentHistoryMode = 'wo';
-    document.getElementById('view-start').classList.remove('active');
-    document.getElementById('view-measure').classList.add('active');
-
-    document.getElementById('erp-details').innerHTML = `
-        <div><span>Työnumero</span><strong>${escapeHtml(wo.work_order_id)}</strong></div>
-        <div><span>Kone</span><strong>${escapeHtml(wo.machine_id || '-')}</strong></div>
-        <div><span>Tuotekoodi</span><strong>${escapeHtml(wo.product_code)}</strong></div>
-        <div><span>Nimike</span><strong>${escapeHtml(wo.product_name)}</strong></div>
-        <div><span>Eräkoko</span><strong>${wo.batch_size || '-'} kpl</strong></div>
-    `;
-
-    const [revRows, specs, woInsp] = await Promise.all([
-        sbFetch('product_revisions?product_code=eq.' + encodeURIComponent(wo.product_code)),
-        sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*'),
-        sbFetch('inspections?work_order_id=eq.' + encodeURIComponent(wo.work_order_id) + '&select=*')
-    ]);
-
-    currentRevision = (revRows && revRows[0]) ? revRows[0] : null;
-    currentAllSpecs = specs || [];
-    woAllInspections = woInsp || [];
-
-    updateRevisionBanner();
+function handleSetupFile(input) {
+    if (!input.files || !input.files[0] || !currentWorkOrder) return;
+    const file = input.files[0];
+    const code = prompt('Anna asetustarkastuksen liittäjän kirjainmerkki (esim. MM):', '');
+    if (!code || !code.trim()) { input.value = ''; return; }
+    setupAttachments[currentWorkOrder.work_order_id] = {
+        operator: code.trim().toUpperCase(),
+        time: new Date().toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' }),
+        fileName: file.name,
+        url: URL.createObjectURL(file)
+    };
     updateSetupBar();
-    updateClaimBar();
+    input.value = '';
+}
 
-    const planned = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
-        ? currentRevision.active_stages
-        : ['PRODUCTION', 'SHIPPING'];
+function viewSetupAttachment() {
+    const info = setupAttachments[currentWorkOrder.work_order_id];
+    if (!info) return;
+    if (info.url) window.open(info.url, '_blank');
+    else alert(`Asetustarkastuksen liite:\n\nTiedosto: ${info.fileName}\nTarkastaja: ${info.operator}\nAika: ${info.time}`);
+}
+function getStageLabel(stageKey) {
+    const def = STAGE_DEFS.find(s => s.key === stageKey);
+    if (!def) return stageKey || 'Tuotanto';
+    if (stageKey === 'POST1' && currentRevision && currentRevision.post1_name) return currentRevision.post1_name;
+    if (stageKey === 'POST2' && currentRevision && currentRevision.post2_name) return currentRevision.post2_name;
+    return def.short;
+}
 
-    currentStageKey = (targetStage && targetStage !== 'AQL') ? targetStage : planned[0];
+function updateRevisionBanner() {
+    const bar = document.getElementById('revision-alert-bar');
+    if (!currentRevision || !currentRevision.is_obsolete) {
+        bar.style.display = 'none';
+        return;
+    }
+    const replText = currentRevision.replaced_by
+        ? ` Nykyinen voimassa oleva revisio on <strong>${escapeHtml(currentRevision.replaced_by)}</strong>.`
+        : '';
+    const noteText = currentRevision.notes ? ` (${escapeHtml(currentRevision.notes)})` : '';
+    bar.innerHTML = `<strong>⚠️ HUOMIO – VANHA REVISIO (${escapeHtml(currentRevision.product_code)}):</strong> Tämä tuotekoodi on merkitty arkistoiduksi vanhaksi revisioksi.${replText}${noteText}`;
+    bar.style.display = 'block';
+}
 
-    selectWorkOrderStage(currentStageKey);
-    loadSortingSignals('wo');
-    updateAqlBar();
+async function updateClaimBar() {
+    const bar = document.getElementById('claim-alert-bar');
+    if (!currentWorkOrder) { bar.style.display = 'none'; return; }
 
-    if (targetStage === 'AQL') {
-        openAqlModal();
+    const baseCode = (currentRevision && currentRevision.base_code)
+        ? currentRevision.base_code
+        : getBaseProductCode(currentWorkOrder.product_code);
+
+    try {
+        const claims = await sbFetch('erp_claims?product_code=ilike.' + encodeURIComponent(baseCode + '*') + '&order=claim_date.desc');
+        if (claims && claims.length > 0) {
+            const listHtml = claims.map(c => {
+                const dt = new Date(c.claim_date).toLocaleDateString('fi-FI');
+                const revTag = c.product_code !== currentWorkOrder.product_code ? ` [${escapeHtml(c.product_code)}]` : '';
+                return `<div>&bull; <strong>${escapeHtml(c.claim_number)}${revTag} (${dt}):</strong> ${escapeHtml(c.description)}</div>`;
+            }).join('');
+            bar.innerHTML = `<div style="font-weight:700; margin-bottom:2px;">HUOMIO – TUOTEPERHEELLÄ (${escapeHtml(baseCode)}) AIEMPIA REKLAMAATIOITA ERPISSÄ (${claims.length} kpl):</div>${listHtml}`;
+            bar.style.display = 'block';
+        } else {
+            bar.style.display = 'none';
+        }
+    } catch (err) {
+        bar.style.display = 'none';
     }
 }
 
@@ -256,7 +306,6 @@ function renderStageBar() {
         slider.appendChild(btn);
     });
 
-    // Jos AQL ei ole tuotteelle suunniteltu, pidetään se aina avattavissa vaaleana nappina ketjun päässä
     if (!stages.includes('AQL')) {
         const sep = document.createElement('span');
         sep.textContent = '|';
@@ -271,153 +320,6 @@ function renderStageBar() {
         aqlBtn.onclick = () => openAqlModal();
         slider.appendChild(aqlBtn);
     }
-}
-
-function updateAqlBar() {
-    const bar = document.getElementById('aql-action-bar');
-    if (bar) bar.style.display = 'none';
-}
-
-
-function openWorkOrderById(woId, targetStage) {
-    const wo = allActiveOrders.find(w => w.work_order_id === woId);
-    if (wo) openWorkOrder(wo, targetStage);
-}
-
-loadActiveWorkOrders();
-
-let setupAttachments = {
-    'TM12345': { operator: 'MM', time: 'Eilen klo 14:10', fileName: 'TM12345_asetustarkastus.pdf', url: null },
-    'TM12347': { operator: 'TT', time: 'Tänään klo 06:15', fileName: 'TM12347_asetustarkastus.pdf', url: null },
-    'TM12351': { operator: 'LL', time: 'Eilen klo 15:00', fileName: 'TM12351_asetustarkastus.pdf', url: null },
-    'TM12360': { operator: 'MM', time: 'Eilen klo 13:45', fileName: 'TM12360_asetustarkastus.pdf', url: null },
-    'TM12371': { operator: 'LL', time: 'Eilen klo 14:00', fileName: 'TM12371_asetustarkastus.pdf', url: null }
-};
-
-function updateSetupBar() {
-    if (!currentWorkOrder) return;
-    const info = setupAttachments[currentWorkOrder.work_order_id];
-    const statusEl = document.getElementById('setup-status-text');
-    const viewBtn = document.getElementById('btn-view-setup');
-
-    if (info) {
-        statusEl.innerHTML = `<strong style="color:#15803d;">LIITETTY</strong> &nbsp;<strong>${escapeHtml(info.fileName)}</strong> (${escapeHtml(info.operator)}, ${escapeHtml(info.time)})`;
-        viewBtn.style.display = 'inline-block';
-    } else {
-        statusEl.innerHTML = `<strong style="color:#b91c1c;">PUUTTUU</strong> &nbsp;Ei vielä liitettyä asetustarkastusta`;
-        viewBtn.style.display = 'none';
-    }
-}
-
-function handleSetupFile(input) {
-    if (!input.files || !input.files[0] || !currentWorkOrder) return;
-    const file = input.files[0];
-    const code = prompt('Anna asetustarkastuksen liittäjän kirjainmerkki (esim. MM):', '');
-    if (!code || !code.trim()) { input.value = ''; return; }
-    setupAttachments[currentWorkOrder.work_order_id] = {
-        operator: code.trim().toUpperCase(),
-        time: new Date().toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' }),
-        fileName: file.name,
-        url: URL.createObjectURL(file)
-    };
-    updateSetupBar();
-    input.value = '';
-}
-
-function viewSetupAttachment() {
-    const info = setupAttachments[currentWorkOrder.work_order_id];
-    if (!info) return;
-    if (info.url) window.open(info.url, '_blank');
-    else alert(`Asetustarkastuksen liite:\n\nTiedosto: ${info.fileName}\nTarkastaja: ${info.operator}\nAika: ${info.time}`);
-}
-
-function getStageLabel(stageKey) {
-    const def = STAGE_DEFS.find(s => s.key === stageKey);
-    if (!def) return stageKey || 'Tuotanto';
-    if (stageKey === 'POST1' && currentRevision && currentRevision.post1_name) return currentRevision.post1_name;
-    if (stageKey === 'POST2' && currentRevision && currentRevision.post2_name) return currentRevision.post2_name;
-    return def.short;
-}
-
-function updateRevisionBanner() {
-    const bar = document.getElementById('revision-alert-bar');
-    if (!currentRevision || !currentRevision.is_obsolete) {
-        bar.style.display = 'none';
-        return;
-    }
-    const replText = currentRevision.replaced_by
-        ? ` Nykyinen voimassa oleva revisio on <strong>${escapeHtml(currentRevision.replaced_by)}</strong>.`
-        : '';
-    const noteText = currentRevision.notes ? ` (${escapeHtml(currentRevision.notes)})` : '';
-    bar.innerHTML = `<strong>⚠️ HUOMIO – VANHA REVISIO (${escapeHtml(currentRevision.product_code)}):</strong> Tämä tuotekoodi on merkitty arkistoiduksi vanhaksi revisioksi.${replText}${noteText}`;
-    bar.style.display = 'block';
-}
-
-async function updateClaimBar() {
-    const bar = document.getElementById('claim-alert-bar');
-    if (!currentWorkOrder) { bar.style.display = 'none'; return; }
-
-    const baseCode = (currentRevision && currentRevision.base_code)
-        ? currentRevision.base_code
-        : getBaseProductCode(currentWorkOrder.product_code);
-
-    try {
-        const claims = await sbFetch('erp_claims?product_code=ilike.' + encodeURIComponent(baseCode + '*') + '&order=claim_date.desc');
-        if (claims && claims.length > 0) {
-            const listHtml = claims.map(c => {
-                const dt = new Date(c.claim_date).toLocaleDateString('fi-FI');
-                const revTag = c.product_code !== currentWorkOrder.product_code ? ` [${escapeHtml(c.product_code)}]` : '';
-                return `<div>&bull; <strong>${escapeHtml(c.claim_number)}${revTag} (${dt}):</strong> ${escapeHtml(c.description)}</div>`;
-            }).join('');
-            bar.innerHTML = `<div style="font-weight:700; margin-bottom:2px;">HUOMIO – TUOTEPERHEELLÄ (${escapeHtml(baseCode)}) AIEMPIA REKLAMAATIOITA ERPISSÄ (${claims.length} kpl):</div>${listHtml}`;
-            bar.style.display = 'block';
-        } else {
-            bar.style.display = 'none';
-        }
-    } catch (err) {
-        bar.style.display = 'none';
-    }
-}
-
-function renderStageBar() {
-    const slider = document.getElementById('wo-stage-slider');
-    if (!slider) return;
-
-    const planned = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
-        ? currentRevision.active_stages
-        : ['PRODUCTION', 'SHIPPING'];
-
-    const stages = planned.includes(currentStageKey) ? planned : [...planned, currentStageKey];
-
-    slider.innerHTML = '';
-    stages.forEach((stKey, idx) => {
-        if (idx > 0) {
-            const arrow = document.createElement('span');
-            arrow.textContent = '➔';
-            arrow.style.cssText = 'color:#64748b; font-size:0.75rem; padding:0 2px;';
-            slider.appendChild(arrow);
-        }
-
-        const label = getStageLabel(stKey);
-        const stageChecks = woAllInspections.filter(i => (i.inspection_type || 'PRODUCTION') === stKey || (stKey === 'PRODUCTION' && i.inspection_type === 'Sarjatarkastus'));
-        const hasAny = stageChecks.length > 0;
-        const hasFail = stageChecks.some(i => !i.is_passed);
-
-        let mark = '';
-        if (hasFail) mark = ' ✕';
-        else if (hasAny) mark = ' ✓';
-
-        const active = stKey === currentStageKey;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn';
-        btn.style.cssText = active
-            ? 'background:#1e293b; color:#ffffff; border-color:#1e293b; font-weight:700; padding:4px 10px;'
-            : 'background:#ffffff; color:#334155; border-color:#cbd5e1; padding:4px 10px;';
-        btn.textContent = label + mark;
-        btn.onclick = () => selectWorkOrderStage(stKey);
-        slider.appendChild(btn);
-    });
 }
 
 function selectWorkOrderStage(stageKey) {
@@ -488,8 +390,7 @@ async function openWorkOrder(wo, targetStage = null) {
     updateAqlBar();
 
     if (targetStage === 'AQL') {
-        if (getAqlSpecsForWo().length > 0) openAqlModal();
-        else alert('Tälle tuotteelle ei ole määritelty AQL-mittoja Tarkastussuunnitelmat-sivulla.');
+        openAqlModal();
     }
 }
 
@@ -526,48 +427,7 @@ function getAqlProgressForSpec(spec) {
 
 function updateAqlBar() {
     const bar = document.getElementById('aql-action-bar');
-    const aqlSpecs = getAqlSpecsForWo();
-
-    if (!currentWorkOrder || aqlSpecs.length === 0) {
-        bar.style.display = 'none';
-        return;
-    }
-
-    bar.style.display = 'flex';
-    const doneAqls = getAqlInspectionsForWo();
-    const viewBtn = document.getElementById('btn-view-aql');
-    const doBtn = document.getElementById('btn-do-aql');
-    const infoDiv = document.getElementById('aql-bar-info');
-    const batch = currentWorkOrder.batch_size || 50;
-
-    const progresses = aqlSpecs.map(s => ({ spec: s, ...getAqlProgressForSpec(s) }));
-    const anyRejected = progresses.some(p => p.isRejected);
-    const allCompleted = progresses.every(p => p.isCompleted);
-
-    let statusBadge = '<span style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd; padding:2px 7px; font-weight:800; border-radius:2px;">KESKEN / VUOROJAOKAINEN</span>';
-    if (anyRejected) {
-        statusBadge = '<span style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; padding:2px 7px; font-weight:800; border-radius:2px;">✕ HYLÄTTY (VIRHERAJA YLITETTY)</span>';
-    } else if (allCompleted) {
-        statusBadge = '<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:2px 7px; font-weight:800; border-radius:2px;">✓ HYVÄKSYTTY (KOKO ERÄ TÄYNNÄ)</span>';
-    }
-
-    const summaryLines = progresses.map(p =>
-        `<strong>${escapeHtml(p.spec.measure_name)}:</strong> tarkastettu <strong>${p.inspectedTotal} / ${p.plan.sampleSize} kpl</strong> (jäljellä ${p.remaining} kpl, virheet ${p.defectsTotal} / max ${p.plan.ac})`
-    ).join(' &nbsp;|&nbsp; ');
-
-    infoDiv.innerHTML = `
-        <div style="font-weight:800; color:#1e3a8a; font-size:0.88rem;">📊 AQL-OTANTASEURANTA (Valmistuserä: ${batch} kpl) ${statusBadge}</div>
-        <div style="font-size:0.78rem; color:#1e40af; margin-top:3px;">${summaryLines}</div>
-    `;
-
-    if (doneAqls.length > 0) {
-        viewBtn.style.display = 'inline-block';
-        document.getElementById('aql-done-count').textContent = doneAqls.length;
-        doBtn.textContent = allCompleted ? '+ Kirjaa lisä-AQL' : '📊 Tee vuoron AQL-mittaus';
-    } else {
-        viewBtn.style.display = 'none';
-        doBtn.textContent = '📊 Tee AQL-mittaus';
-    }
+    if (bar) bar.style.display = 'none';
 }
 
 function handleAqlInitials(input) {
@@ -575,33 +435,97 @@ function handleAqlInitials(input) {
     const code = input.value;
     const nameEl = document.getElementById('aql-operator-name');
     if (!code) { nameEl.textContent = 'Syötä kirjainmerkki'; nameEl.style.color = '#b91c1c'; }
+
     else if (OPERATOR_CODES[code]) { nameEl.textContent = `${code} – ${OPERATOR_CODES[code]}`; nameEl.style.color = '#15803d'; }
     else { nameEl.textContent = `${code} (OK)`; nameEl.style.color = '#0f172a'; }
 }
+
 let activeAqlItems = [];
+let editingAqlRowId = null;
 
-function openAqlModal() {
+function openAqlModal(editRowId = null) {
     if (!currentWorkOrder) return;
-    const aqlSpecs = getAqlSpecsForWo();
-    const batchSize = currentWorkOrder.batch_size || 50;
+    editingAqlRowId = editRowId;
 
-    document.getElementById('aql-modal-title').textContent = '📊 Tee AQL-mittaus (Syötä vuorossa tarkastettava määrä)';
-    document.getElementById('aql-save-btn').style.display = 'inline-block';
-    document.getElementById('aql-initials').value = '';
-    handleAqlInitials(document.getElementById('aql-initials'));
+    let aqlSpecs = getAqlSpecsForWo();
+    const batchSize = currentWorkOrder.batch_size || 50;
+    const doneAqls = getAqlInspectionsForWo();
+    const editRow = editRowId ? doneAqls.find(r => r.id === editRowId) : null;
+
+    if (aqlSpecs.length === 0) {
+        aqlSpecs = [{
+            id: 'adhoc-aql',
+            measure_name: 'Vapaa AQL-otantatarkastus',
+            unit: 'OK/NOK',
+            stage: currentStageKey || 'PRODUCTION',
+            is_aql: true,
+            aql_level: 'II',
+            aql_value: '1.0',
+            aql_input_mode: 'COUNTER'
+        }];
+    }
+
+    document.getElementById('aql-modal-title').textContent = editRow
+        ? `Muokkaa AQL-mittausta (${new Date(editRow.created_at).toLocaleString('fi-FI')})`
+        : 'AQL-mittaus';
+
+    const saveBtn = document.getElementById('aql-save-btn');
+    saveBtn.style.display = 'inline-block';
+    saveBtn.style.background = '#15803d';
+    saveBtn.style.borderColor = '#166534';
+    saveBtn.textContent = editRow ? 'TALLENNA MUUTOKSET' : 'TALLENNA AQL-MITTAUS';
+
+    const initInput = document.getElementById('aql-initials');
+    initInput.value = editRow ? formatOperatorInitials(editRow.operator_name) : '';
+    handleAqlInitials(initInput);
+
     document.getElementById('aql-wo-summary').innerHTML = `Työ: <strong>${escapeHtml(currentWorkOrder.work_order_id)}</strong> | Tuote: <strong>${escapeHtml(currentWorkOrder.product_code)}</strong> | Valmistuserä: <strong>${batchSize} kpl</strong>`;
 
     const body = document.getElementById('aql-modal-body');
     body.innerHTML = '';
     activeAqlItems = [];
 
+    const statusSummary = document.createElement('div');
+    statusSummary.style.cssText = 'background:#f8fafc; border:1px solid #94a3b8; border-left:4px solid #1e293b; padding:0.75rem 0.9rem; border-radius:2px;';
+    const overviewLines = aqlSpecs.map(s => {
+        const p = getAqlProgressForSpec(s);
+        const pct = Math.min(100, Math.round((p.inspectedTotal / Math.max(1, p.plan.sampleSize)) * 100));
+        let stateText = `<span style="color:#1e293b; font-weight:700;">KESKEN (jäljellä ${p.remaining} kpl)</span>`;
+        if (p.isRejected) stateText = `<span style="color:#b91c1c; font-weight:800;">✕ HYLÄTTY (virheraja ${p.plan.re} ylitetty)</span>`;
+        else if (p.isCompleted) stateText = `<span style="color:#15803d; font-weight:800;">✓ TAVOITE TÄYNNÄ (HYVÄKSYTTY)</span>`;
+
+        return `
+            <div style="margin-bottom:6px;">
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:0.84rem;">
+                    <span><strong>${escapeHtml(s.measure_name)}:</strong> Tarkastettu <strong>${p.inspectedTotal} / ${p.plan.sampleSize} kpl</strong> (${pct}%) &bull; Virheet: <strong>${p.defectsTotal}</strong> (sallittu max ${p.plan.ac})</span>
+                    <span>${stateText}</span>
+                </div>
+                <div style="width:100%; height:6px; background:#e2e8f0; border-radius:2px; overflow:hidden; margin-top:4px;">
+                    <div style="width:${pct}%; height:100%; background:${p.isRejected ? '#b91c1c' : (p.isCompleted ? '#15803d' : '#1e293b')};"></div>
+                </div>
+            </div>
+        `;
+    }).join('');
+    statusSummary.innerHTML = `<div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#475569; margin-bottom:6px;">Koko valmistuserän AQL-tilanne</div>${overviewLines}`;
+    body.appendChild(statusSummary);
     aqlSpecs.forEach((spec, idx) => {
-        const prog = getAqlProgressForSpec(spec);
+        const fullProg = getAqlProgressForSpec(spec);
+        const existingM = editRow ? (editRow.measurements || []).find(m => m.spec_id === spec.id || m.measure_name === spec.measure_name) : null;
+
+        const baseInspected = existingM ? Math.max(0, fullProg.inspectedTotal - Number(existingM.shift_qty || 0)) : fullProg.inspectedTotal;
+        const baseDefects = existingM ? Math.max(0, fullProg.defectsTotal - Number(existingM.value || 0)) : fullProg.defectsTotal;
+        const prog = {
+            ...fullProg,
+            inspectedTotal: baseInspected,
+            defectsTotal: baseDefects,
+            remaining: Math.max(0, fullProg.plan.sampleSize - baseInspected)
+        };
+
         const isCheck = isCheckSpec(spec);
         const mode = isCheck ? 'COUNTER' : (spec.aql_input_mode || 'BOTH');
         const minTol = Number(spec.nominal_value) + Number(spec.tol_minus);
         const maxTol = Number(spec.nominal_value) + Number(spec.tol_plus);
-        const defaultShiftQty = prog.remaining > 0 ? Math.min(prog.remaining, 15) : 5;
+        const defaultShiftQty = existingM ? Number(existingM.shift_qty || 5) : (prog.remaining > 0 ? Math.min(prog.remaining, 15) : 5);
 
         activeAqlItems.push({
             spec,
@@ -611,8 +535,9 @@ function openAqlModal() {
             minTol,
             maxTol,
             shiftQty: defaultShiftQty,
-            defectCount: 0,
-            manualVerdict: null
+            defectCount: existingM ? Number(existingM.value || 0) : 0,
+            manualVerdict: existingM ? Boolean(existingM.ok) : null,
+            initialSamples: existingM && Array.isArray(existingM.samples) ? existingM.samples : []
         });
 
         const stageName = getStageLabel(spec.stage || 'PRODUCTION');
@@ -621,7 +546,7 @@ function openAqlModal() {
             : `Nimellis: <strong>${spec.nominal_value}</strong> (${minTol.toFixed(3)} .. ${maxTol.toFixed(3)} ${escapeHtml(spec.unit)})`;
 
         const card = document.createElement('div');
-        card.style.cssText = 'border:1px solid #94a3b8; border-left:4px solid #1d4ed8; padding:0.85rem; background:#ffffff; border-radius:2px;';
+        card.style.cssText = `border:1px solid #94a3b8; border-left:4px solid ${editRow ? '#d97706' : '#1e293b'}; padding:0.85rem; background:#ffffff; border-radius:2px;`;
         card.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
                 <div>
@@ -629,27 +554,21 @@ function openAqlModal() {
                     <div style="font-size:0.98rem; font-weight:800; color:#0f172a;">${escapeHtml(spec.measure_name)}</div>
                     <div style="font-size:0.78rem; color:#334155; font-family:Consolas,monospace;">${specSub}</div>
                 </div>
-                <div style="text-align:right;">
-                    <div style="background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; padding:4px 8px; border-radius:2px; font-size:0.76rem;">
-                        Koko erän AQL-tavoite: <strong>${prog.plan.sampleSize} kpl</strong> (Tarkastettu: <strong>${prog.inspectedTotal} kpl</strong>, jäljellä: <strong>${prog.remaining} kpl</strong>)<br>
-                        Koko erän virheraja: Hyväksy (Ac) <strong>${prog.plan.ac}</strong> / Hylkää (Re) <strong>${prog.plan.re}</strong> (Aiemmat virheet: <strong>${prog.defectsTotal} kpl</strong>)
-                    </div>
-                    <div id="aql-item-status-${idx}" style="margin-top:5px; font-weight:800; font-size:0.85rem;"></div>
-                </div>
+                <div id="aql-item-status-${idx}" style="font-weight:800; font-size:0.85rem;"></div>
             </div>
 
             <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:8px; background:#f1f5f9; padding:8px 10px; border-radius:2px; border:1px solid #cbd5e1;">
                 <label style="margin:0; font-weight:800; font-size:0.82rem; color:#0f172a;">Tässä vuorossa tarkastettava määrä (kpl):</label>
                 <input type="number" min="1" max="500" value="${defaultShiftQty}" id="aql-shift-qty-${idx}"
-                       style="width:90px; margin:0; font-size:1rem; font-weight:800; text-align:right; font-family:Consolas,monospace; border:2px solid #1d4ed8;"
+                       style="width:90px; margin:0; font-size:1rem; font-weight:800; text-align:right; font-family:Consolas,monospace; border:2px solid #1e293b;"
                        onchange="rebuildAqlItemInputs(${idx})" oninput="rebuildAqlItemInputs(${idx})">
-                <span style="font-size:0.76rem; color:#475569;">(Syötä vuoron nopeuden ja ajomäärän mukaan – kasvattaa koko erän AQL-kertymää)</span>
+                ${editRow ? `<button type="button" class="btn" onclick="openAqlModal(null)" style="margin-left:auto;">Peruuta muokkaus</button>` : ''}
             </div>
 
             <div id="aql-inputs-area-${idx}"></div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:6px; border-top:1px dashed #cbd5e1; flex-wrap:wrap; gap:8px;">
-                <span style="font-size:0.75rem; font-weight:700; color:#475569;">Vuoron tarkastuksen kuittaus:</span>
+                <span style="font-size:0.75rem; font-weight:700; color:#475569;">Kuittaus:</span>
                 <div style="display:flex; gap:6px;">
                     <button type="button" id="aql-verdict-ok-${idx}" class="btn" style="font-weight:700;" onclick="setManualAqlVerdict(${idx}, true)">✓ OK</button>
                     <button type="button" id="aql-verdict-nok-${idx}" class="btn" style="font-weight:700;" onclick="setManualAqlVerdict(${idx}, false)">✕ EI OK (Hylätty)</button>
@@ -657,32 +576,90 @@ function openAqlModal() {
             </div>
         `;
         body.appendChild(card);
-        rebuildAqlItemInputs(idx);
+        rebuildAqlItemInputs(idx, true);
     });
 
     const noteDiv = document.createElement('div');
     noteDiv.innerHTML = `
-        <label style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:4px;">Vuoron huomiot / Poikkeaman kuvaus:</label>
-        <input type="text" id="aql-notes" placeholder="Esim. Iltavuoron mittaus edellisen vuoron kappaleista..." style="margin:0; padding:6px 8px;">
+        <label style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:4px;">Huomiot / Poikkeaman kuvaus:</label>
+        <input type="text" id="aql-notes" value="${editRow && editRow.notes ? escapeHtml(editRow.notes) : ''}" placeholder="Valinnainen huomio..." style="margin:0; padding:6px 8px;">
     `;
     body.appendChild(noteDiv);
+    const histBox = document.createElement('div');
+    histBox.style.cssText = 'border-top:2px solid #cbd5e1; padding-top:0.8rem; margin-top:0.4rem;';
+    if (doneAqls.length === 0) {
+        histBox.innerHTML = `<div style="font-size:0.78rem; color:#64748b;">Ei vielä kirjattuja AQL-mittauksia tälle työlle.</div>`;
+    } else {
+        const sortedAqls = [...doneAqls].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const rowsHtml = sortedAqls.map(row => {
+            const dt = new Date(row.created_at).toLocaleString('fi-FI');
+            const isBeingEdited = row.id === editRowId;
+            const mSummary = (row.measurements || []).map(m => {
+                const vals = (m.samples && m.samples.length > 0) ? ` [${m.samples.join(', ')}]` : '';
+                return `${escapeHtml(m.measure_name || m.name)}: <strong>${m.shift_qty || '?'} kpl</strong>, virheet <strong>${m.value}</strong>${vals}`;
+            }).join('<br>');
+
+            return `
+                <tr style="${isBeingEdited ? 'background:#fef3c7;' : (!row.is_passed ? 'background:#fef2f2;' : '')}">
+                    <td>${dt}</td>
+                    <td style="font-family:Consolas,monospace; font-weight:700;">${escapeHtml(formatOperatorInitials(row.operator_name))}</td>
+                    <td>${mSummary}</td>
+                    <td>${row.is_passed ? '<span style="color:#15803d; font-weight:700;">✓ OK</span>' : '<span style="color:#b91c1c; font-weight:700;">✕ EI OK</span>'}</td>
+                    <td>${escapeHtml(row.notes || '-')}</td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button type="button" class="btn-edit" onclick="openAqlModal('${row.id}')">Muokkaa</button>
+                        <button type="button" class="btn-edit" style="color:#b91c1c; border-color:#fca5a5;" onclick="deleteAqlInspection('${row.id}')">Poista</button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        histBox.innerHTML = `
+            <div style="font-weight:700; font-size:0.8rem; text-transform:uppercase; color:#334155; margin-bottom:6px;">
+                Tehdyt AQL-kirjaukset (${doneAqls.length} kpl) – korjaa virhekirjaus Muokkaa-napista
+            </div>
+            <div style="overflow-x:auto;">
+                <table class="sheet-table">
+                    <thead>
+                        <tr>
+                            <th>Aika</th>
+                            <th>Kirjaaja</th>
+                            <th>Otanta & Tulokset</th>
+                            <th>Tila</th>
+                            <th>Huomio</th>
+                            <th style="text-align:right;">Toiminto</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+        `;
+    }
+    body.appendChild(histBox);
 
     document.getElementById('aql-modal').classList.add('open');
 }
 
-function rebuildAqlItemInputs(idx) {
+function rebuildAqlItemInputs(idx, isInitialLoad = false) {
     const item = activeAqlItems[idx];
     const qtyInput = document.getElementById(`aql-shift-qty-${idx}`);
     const qty = Math.max(1, Math.min(500, parseInt(qtyInput.value, 10) || 1));
     item.shiftQty = qty;
 
     const prevVals = [];
-    for (let n = 0; n < 500; n++) {
-        const el = document.getElementById(`aql-val-${idx}-${n}`);
-        if (!el) break;
-        prevVals.push(el.value);
+    if (isInitialLoad && item.initialSamples && item.initialSamples.length > 0) {
+        item.initialSamples.forEach(v => prevVals.push(String(v)));
+    } else {
+        for (let n = 0; n < 500; n++) {
+            const el = document.getElementById(`aql-val-${idx}-${n}`);
+            if (!el) break;
+            prevVals.push(el.value);
+        }
     }
-    const prevDefects = document.getElementById(`aql-defects-${idx}`)?.value || '0';
+
+    const prevDefects = isInitialLoad
+        ? String(item.defectCount || 0)
+        : (document.getElementById(`aql-defects-${idx}`)?.value || '0');
 
     const area = document.getElementById(`aql-inputs-area-${idx}`);
     let html = '';
@@ -711,7 +688,7 @@ function rebuildAqlItemInputs(idx) {
     if (item.mode === 'COUNTER' || item.mode === 'BOTH') {
         html += `
             <div style="display:flex; align-items:center; gap:12px; margin-top:8px; background:#f8fafc; padding:8px; border:1px solid #cbd5e1; border-radius:2px;">
-                <label style="margin:0; font-weight:700; font-size:0.8rem; color:#0f172a;">Havaitut virheelliset kappaleet tässä vuorossa (kpl):</label>
+                <label style="margin:0; font-weight:700; font-size:0.8rem; color:#0f172a;">Havaitut virheelliset kappaleet (kpl):</label>
                 <input type="number" min="0" max="${qty}" value="${prevDefects}" id="aql-defects-${idx}"
                        style="width:85px; margin:0; font-size:1rem; font-weight:800; text-align:right; font-family:Consolas,monospace;"
                        oninput="recalcAqlItem(${idx})">
@@ -723,7 +700,6 @@ function rebuildAqlItemInputs(idx) {
     area.innerHTML = html;
     recalcAqlItem(idx);
 }
-
 function setManualAqlVerdict(idx, isOk) {
     activeAqlItems[idx].manualVerdict = isOk;
     recalcAqlItem(idx);
@@ -764,8 +740,7 @@ function recalcAqlItem(idx) {
 
     const statusEl = document.getElementById(`aql-item-status-${idx}`);
     statusEl.innerHTML = finalPassed
-        ? `<span style="color:#15803d;">✓ OK (Koko erän virheet yhteensä: ${cumulativeDefects} / sallittu ${item.prog.plan.ac})</span>`
-        
+        ? `<span style="color:#15803d;">✓ OK (Virheet yhteensä: ${cumulativeDefects} / sallittu ${item.prog.plan.ac})</span>`
         : `<span style="color:#b91c1c;">✕ EI OK (Virheet yhteensä: ${cumulativeDefects} &ge; hylkäysraja ${item.prog.plan.re})</span>`;
 
     const btnOk = document.getElementById(`aql-verdict-ok-${idx}`);
@@ -782,8 +757,8 @@ function updateOverallAqlVerdict() {
     const allOk = activeAqlItems.every(i => i.finalPassed);
     const el = document.getElementById('aql-overall-verdict');
     el.innerHTML = allOk
-        ? `<span style="color:#15803d;">VUORON TULOS: ✓ OK (HYVÄKSYTTY)</span>`
-        : `<span style="color:#b91c1c;">VUORON TULOS: ✕ EI OK (HYLÄTTY)</span>`;
+        ? `<span style="color:#15803d;">TULOS: ✓ OK (HYVÄKSYTTY)</span>`
+        : `<span style="color:#b91c1c;">TULOS: ✕ EI OK (HYLÄTTY)</span>`;
 }
 
 async function saveAqlInspection() {
@@ -806,10 +781,10 @@ async function saveAqlInspection() {
         return {
             spec_id: item.spec.id,
             measure_name: item.spec.measure_name,
-            name: `${item.spec.measure_name} (Vuoron otanta ${item.shiftQty} kpl / tavoite ${item.prog.plan.sampleSize} kpl)`,
+            name: `${item.spec.measure_name} (Otanta ${item.shiftQty} kpl / tavoite ${item.prog.plan.sampleSize} kpl)`,
             shift_qty: item.shiftQty,
             value: item.defectCount,
-            unit: `virhettä`,
+            unit: 'virhettä',
             ok: item.finalPassed,
             samples: sampleValues
         };
@@ -819,32 +794,43 @@ async function saveAqlInspection() {
     btn.disabled = true;
     btn.textContent = 'Tallennetaan...';
 
-    try {
-        await sbFetch('inspections', {
-            method: 'POST',
-            headers: { 'Prefer': 'return=minimal' },
-            body: JSON.stringify({
-                work_order_id: currentWorkOrder.work_order_id,
-                product_code: currentWorkOrder.product_code,
-                machine_id: currentWorkOrder.machine_id || '-',
-                operator_name: code,
-                inspection_type: 'AQL',
-                is_passed: allOk,
-                measurements: measuredData,
-                notes: document.getElementById('aql-notes').value.trim() || null,
-                needs_sorting: !allOk,
-                sorting_scope: !allOk ? 'ESTIMATED' : null,
-                sorting_qty: 0,
-                sorting_instruction: !allOk ? 'AQL-vuoromittaus EI OK (HYLÄTTY) – tarkasta vuoron erä' : null,
-                sorting_status: !allOk ? 'OPEN' : null
-            })
-        });
+    const payload = {
+        work_order_id: currentWorkOrder.work_order_id,
+        product_code: currentWorkOrder.product_code,
+        machine_id: currentWorkOrder.machine_id || '-',
+        operator_name: code,
+        inspection_type: 'AQL',
+        is_passed: allOk,
+        measurements: measuredData,
+        notes: document.getElementById('aql-notes').value.trim() || null,
+        needs_sorting: !allOk,
+        sorting_scope: !allOk ? 'ESTIMATED' : null,
+        sorting_qty: 0,
+        sorting_instruction: !allOk ? 'AQL-mittaus EI OK (HYLÄTTY) – tarkasta erä' : null,
+        sorting_status: !allOk ? 'OPEN' : null
+    };
 
-        closeAqlModal();
+    try {
+        if (editingAqlRowId) {
+            await sbFetch('inspections?id=eq.' + encodeURIComponent(editingAqlRowId), {
+                method: 'PATCH',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify(payload)
+            });
+        } else {
+            await sbFetch('inspections', {
+                method: 'POST',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify(payload)
+            });
+        }
+
+        editingAqlRowId = null;
         const freshInsp = await sbFetch('inspections?work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id) + '&select=*&order=created_at.desc');
         woAllInspections = freshInsp || [];
-        updateAqlBar();
+        renderStageBar();
         loadSortingSignals(currentSortingMode);
+        openAqlModal(null);
     } catch (err) {
         alert('Virhe AQL-tallennuksessa: ' + err.message);
     } finally {
@@ -853,46 +839,24 @@ async function saveAqlInspection() {
     }
 }
 
-function openAqlHistoryModal() {
-    const doneAqls = getAqlInspectionsForWo();
-    document.getElementById('aql-modal-title').textContent = `📋 Tehdyt AQL-mittaukset – ${currentWorkOrder.work_order_id}`;
-    document.getElementById('aql-save-btn').style.display = 'none';
-    document.getElementById('aql-overall-verdict').textContent = '';
-
-    const body = document.getElementById('aql-modal-body');
-    body.innerHTML = doneAqls.map(row => {
-        const dt = new Date(row.created_at).toLocaleString('fi-FI');
-        const status = row.is_passed
-            ? '<span style="color:#15803d; font-weight:800;">✓ OK (HYVÄKSYTTY)</span>'
-            : '<span style="color:#b91c1c; font-weight:800;">✕ EI OK (HYLÄTTY)</span>';
-
-        const rowsHtml = (row.measurements || []).map(m => {
-            const samplesStr = (m.samples && m.samples.length > 0)
-                ? `<div style="font-size:0.74rem; color:#475569; font-family:Consolas,monospace; margin-top:2px;">Mitatut arvot: ${m.samples.join(', ')}</div>`
-                : '';
-            return `<div style="padding:6px 0; border-bottom:1px solid #e2e8f0;">
-                <div style="display:flex; justify-content:space-between;">
-                    <strong>${escapeHtml(m.name)}</strong>
-                    <span style="font-weight:700; color:${m.ok ? '#15803d' : '#b91c1c'};">${m.ok ? '✓ OK' : '✕ EI OK'} (${m.value} ${escapeHtml(m.unit)})</span>
-                </div>
-                ${samplesStr}
-            </div>`;
-        }).join('');
-
-        return `<div style="border:1px solid #94a3b8; padding:0.8rem; background:#ffffff; border-radius:2px;">
-            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #cbd5e1; padding-bottom:5px; margin-bottom:6px;">
-                <span><strong>${dt}</strong> &bull; Tarkastaja: <strong>${escapeHtml(formatOperatorInitials(row.operator_name))}</strong></span>
-                <span>${status}</span>
-            </div>
-            ${rowsHtml}
-            ${row.notes ? `<div style="margin-top:6px; font-size:0.78rem; color:#475569;"><strong>Huomio:</strong> ${escapeHtml(row.notes)}</div>` : ''}
-        </div>`;
-    }).join('');
-
-    document.getElementById('aql-modal').classList.add('open');
+async function deleteAqlInspection(rowId) {
+    if (!confirm('Haluatko varmasti poistaa tämän virheellisen AQL-kirjauksen?')) return;
+    try {
+        await sbFetch('inspections?id=eq.' + encodeURIComponent(rowId), {
+            method: 'DELETE',
+            headers: { 'Prefer': 'return=minimal' }
+        });
+        const freshInsp = await sbFetch('inspections?work_order_id=eq.' + encodeURIComponent(currentWorkOrder.work_order_id) + '&select=*&order=created_at.desc');
+        woAllInspections = freshInsp || [];
+        renderStageBar();
+        openAqlModal(null);
+    } catch (err) {
+        alert('Virhe poistossa: ' + err.message);
+    }
 }
 
 function closeAqlModal() {
+    editingAqlRowId = null;
     document.getElementById('aql-modal').classList.remove('open');
 }
 async function loadWorkOrderHistory(mode) {
