@@ -45,15 +45,19 @@ function getStagesForWo(wo) {
         : ['PRODUCTION', 'SHIPPING'];
 }
 
+let allAqlProductCodes = new Set();
+
 async function loadActiveWorkOrders() {
     const listDiv = document.getElementById('active-jobs-list');
     try {
-        const [rows, revs] = await Promise.all([
+        const [rows, revs, aqlSpecs] = await Promise.all([
             sbFetch('work_orders?status=eq.ACTIVE&select=*'),
-            sbFetch('product_revisions?select=*')
+            sbFetch('product_revisions?select=*'),
+            sbFetch('product_specs?is_aql=eq.true&select=product_code')
         ]);
         allRevisionsMap = {};
         (revs || []).forEach(r => allRevisionsMap[r.product_code] = r);
+        allAqlProductCodes = new Set((aqlSpecs || []).map(s => s.product_code));
 
         allActiveOrders = (rows || []).sort((a, b) => {
             const mA = a.machine_id || 'Z999';
@@ -64,36 +68,6 @@ async function loadActiveWorkOrders() {
     } catch (err) {
         listDiv.innerHTML = `<tr><td colspan="6" style="color:var(--err)">Virhe ladattaessa töitä: ${escapeHtml(err.message)}</td></tr>`;
     }
-}
-
-function setMachineGroup(group) {
-    if (group === 'ALL') selectedMachineGroups.clear();
-    else if (selectedMachineGroups.has(group)) selectedMachineGroups.delete(group);
-    else selectedMachineGroups.add(group);
-
-    const isAll = selectedMachineGroups.size === 0;
-    document.querySelectorAll('#machine-group-btns button').forEach(b => {
-        const g = b.getAttribute('data-group');
-        const active = (g === 'ALL' && isAll) || (g !== 'ALL' && selectedMachineGroups.has(g));
-        b.style.background = active ? '#1e293b' : 'transparent';
-        b.style.color = active ? '#ffffff' : '#475569';
-    });
-    filterActiveList();
-}
-
-function filterActiveList() {
-    const q = document.getElementById('start-filter').value.trim().toUpperCase();
-    const filtered = allActiveOrders.filter(wo => {
-        const mId = (wo.machine_id || '').trim().toUpperCase();
-        if (selectedMachineGroups.size > 0 && !selectedMachineGroups.has(mId.charAt(0))) return false;
-        if (!q) return true;
-        return (wo.machine_id && wo.machine_id.toUpperCase().includes(q)) ||
-            (wo.work_order_id && wo.work_order_id.toUpperCase().includes(q)) ||
-            (wo.product_code && wo.product_code.toUpperCase().includes(q)) ||
-            (wo.product_name && wo.product_name.toUpperCase().includes(q));
-    });
-    document.getElementById('active-count').textContent = filtered.length;
-    renderActiveOrders(filtered);
 }
 
 function renderActiveOrders(list) {
@@ -118,28 +92,27 @@ function renderActiveOrders(list) {
     list.forEach(wo => {
         const rev = allRevisionsMap[wo.product_code];
         const plannedStages = getStagesForWo(wo);
+        const hasAql = allAqlProductCodes.has(wo.product_code);
         const obsBadge = (rev && rev.is_obsolete)
             ? ' <span style="background:#fef2f2; color:#b91c1c; border:1px solid #fca5a5; padding:1px 4px; font-size:0.65rem; font-weight:700; border-radius:2px;">VANHA REV</span>'
             : '';
 
         const stageButtons = [
-            { key: 'PRODUCTION', label: 'Tuotanto' },
-            { key: 'DEBURRING',  label: 'Purseenpoisto' },
-            { key: 'ASSEMBLY',   label: 'Kokoonpano' },
-            { key: 'POST1',      label: (rev && rev.post1_name) ? rev.post1_name : 'Jälkikäs. 1' },
-            { key: 'POST2',      label: (rev && rev.post2_name) ? rev.post2_name : 'Jälkikäs. 2' },
-            { key: 'SHIPPING',   label: 'Lähetys' }
+            { key: 'PRODUCTION', label: 'Tuotanto',      planned: plannedStages.includes('PRODUCTION') },
+            { key: 'DEBURRING',  label: 'Purseenpoisto', planned: plannedStages.includes('DEBURRING') },
+            { key: 'ASSEMBLY',   label: 'Kokoonpano',    planned: plannedStages.includes('ASSEMBLY') },
+            { key: 'POST1',      label: (rev && rev.post1_name) ? rev.post1_name : 'Jälkikäs. 1', planned: plannedStages.includes('POST1') },
+            { key: 'POST2',      label: (rev && rev.post2_name) ? rev.post2_name : 'Jälkikäs. 2', planned: plannedStages.includes('POST2') },
+            { key: 'SHIPPING',   label: 'Lähetys',       planned: plannedStages.includes('SHIPPING') },
+            { key: 'AQL',        label: 'AQL',           planned: hasAql }
         ];
 
         const btnsHtml = stageButtons.map(b => {
-            const isPlanned = plannedStages.includes(b.key);
-            const style = isPlanned
+            const style = b.planned
                 ? 'background:#1e293b; color:#ffffff; border-color:#1e293b; font-weight:700;'
                 : 'background:#ffffff; color:#475569; border-color:#cbd5e1;';
             return `<button type="button" class="btn quick-stage-btn" style="${style}" onclick="openWorkOrderById('${escapeHtml(wo.work_order_id)}', '${b.key}')">${escapeHtml(b.label)}</button>`;
         }).join('');
-
-        const aqlBtn = `<button type="button" class="btn quick-stage-btn" style="background:#eff6ff; color:#1d4ed8; border-color:#93c5fd; font-weight:700;" onclick="openWorkOrderById('${escapeHtml(wo.work_order_id)}', 'AQL')">📊 AQL</button>`;
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -148,11 +121,133 @@ function renderActiveOrders(list) {
             <td data-label="Tuotekoodi" style="font-family:Consolas,monospace; font-weight:600;">${escapeHtml(wo.product_code)}${obsBadge}</td>
             <td data-label="Nimike">${escapeHtml(wo.product_name)}</td>
             <td data-label="Eräkoko" style="font-family:Consolas,monospace;">${wo.batch_size ? wo.batch_size + ' kpl' : '-'}</td>
-            <td data-label="Toiminto"><div style="display:flex; flex-wrap:wrap; gap:4px;">${btnsHtml}${aqlBtn}</div></td>
+            <td data-label="Toiminto"><div style="display:flex; flex-wrap:wrap; gap:4px;">${btnsHtml}</div></td>
         `;
         tbody.appendChild(tr);
     });
 }
+
+async function openWorkOrder(wo, targetStage = null) {
+    currentWorkOrder = wo;
+    const mBadge = document.getElementById('header-machine-badge');
+    mBadge.textContent = wo.machine_id || '-';
+    mBadge.style.display = 'inline-block';
+    document.title = `${wo.work_order_id} – Koneistamo QC`;
+
+    currentHistoryMode = 'wo';
+    document.getElementById('view-start').classList.remove('active');
+    document.getElementById('view-measure').classList.add('active');
+
+    document.getElementById('erp-details').innerHTML = `
+        <div><span>Työnumero</span><strong>${escapeHtml(wo.work_order_id)}</strong></div>
+        <div><span>Kone</span><strong>${escapeHtml(wo.machine_id || '-')}</strong></div>
+        <div><span>Tuotekoodi</span><strong>${escapeHtml(wo.product_code)}</strong></div>
+        <div><span>Nimike</span><strong>${escapeHtml(wo.product_name)}</strong></div>
+        <div><span>Eräkoko</span><strong>${wo.batch_size || '-'} kpl</strong></div>
+    `;
+
+    const [revRows, specs, woInsp] = await Promise.all([
+        sbFetch('product_revisions?product_code=eq.' + encodeURIComponent(wo.product_code)),
+        sbFetch('product_specs?product_code=eq.' + encodeURIComponent(wo.product_code) + '&select=*'),
+        sbFetch('inspections?work_order_id=eq.' + encodeURIComponent(wo.work_order_id) + '&select=*')
+    ]);
+
+    currentRevision = (revRows && revRows[0]) ? revRows[0] : null;
+    currentAllSpecs = specs || [];
+    woAllInspections = woInsp || [];
+
+    updateRevisionBanner();
+    updateSetupBar();
+    updateClaimBar();
+
+    const planned = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
+        ? currentRevision.active_stages
+        : ['PRODUCTION', 'SHIPPING'];
+
+    currentStageKey = (targetStage && targetStage !== 'AQL') ? targetStage : planned[0];
+
+    selectWorkOrderStage(currentStageKey);
+    loadSortingSignals('wo');
+    updateAqlBar();
+
+    if (targetStage === 'AQL') {
+        openAqlModal();
+    }
+}
+
+function renderStageBar() {
+    const slider = document.getElementById('wo-stage-slider');
+    if (!slider) return;
+
+    const planned = (currentRevision && Array.isArray(currentRevision.active_stages) && currentRevision.active_stages.length > 0)
+        ? [...currentRevision.active_stages]
+        : ['PRODUCTION', 'SHIPPING'];
+
+    const hasAql = getAqlSpecsForWo().length > 0 || getAqlInspectionsForWo().length > 0;
+    if (hasAql && !planned.includes('AQL')) {
+        planned.push('AQL');
+    }
+
+    const stages = planned.includes(currentStageKey) ? planned : [...planned, currentStageKey];
+
+    slider.innerHTML = '';
+    stages.forEach((stKey, idx) => {
+        if (idx > 0) {
+            const arrow = document.createElement('span');
+            arrow.textContent = '➔';
+            arrow.style.cssText = 'color:#64748b; font-size:0.75rem; padding:0 2px;';
+            slider.appendChild(arrow);
+        }
+
+        const label = stKey === 'AQL' ? 'AQL' : getStageLabel(stKey);
+        const stageChecks = woAllInspections.filter(i => {
+            if (stKey === 'AQL') return i.inspection_type === 'AQL';
+            return (i.inspection_type || 'PRODUCTION') === stKey || (stKey === 'PRODUCTION' && i.inspection_type === 'Sarjatarkastus');
+        });
+        const hasAny = stageChecks.length > 0;
+        const hasFail = stageChecks.some(i => !i.is_passed);
+
+        let mark = '';
+        if (hasFail) mark = ' ✕';
+        else if (hasAny) mark = ' ✓';
+
+        const active = stKey === currentStageKey;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn';
+        btn.style.cssText = active
+            ? 'background:#1e293b; color:#ffffff; border-color:#1e293b; font-weight:700; padding:4px 10px;'
+            : 'background:#ffffff; color:#334155; border-color:#cbd5e1; padding:4px 10px;';
+        btn.textContent = label + mark;
+        btn.onclick = () => {
+            if (stKey === 'AQL') openAqlModal();
+            else selectWorkOrderStage(stKey);
+        };
+        slider.appendChild(btn);
+    });
+
+    // Jos AQL ei ole tuotteelle suunniteltu, pidetään se aina avattavissa vaaleana nappina ketjun päässä
+    if (!stages.includes('AQL')) {
+        const sep = document.createElement('span');
+        sep.textContent = '|';
+        sep.style.cssText = 'color:#cbd5e1; padding:0 4px;';
+        slider.appendChild(sep);
+
+        const aqlBtn = document.createElement('button');
+        aqlBtn.type = 'button';
+        aqlBtn.className = 'btn';
+        aqlBtn.style.cssText = 'background:#ffffff; color:#64748b; border-color:#cbd5e1; padding:4px 10px;';
+        aqlBtn.textContent = 'AQL';
+        aqlBtn.onclick = () => openAqlModal();
+        slider.appendChild(aqlBtn);
+    }
+}
+
+function updateAqlBar() {
+    const bar = document.getElementById('aql-action-bar');
+    if (bar) bar.style.display = 'none';
+}
+
 
 function openWorkOrderById(woId, targetStage) {
     const wo = allActiveOrders.find(w => w.work_order_id === woId);
